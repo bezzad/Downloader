@@ -216,7 +216,8 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
         }
 
         Stream.Flush();
-        _readStream ??= new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (_readStream?.CanRead != true) // the caller may have disposed the last one
+            _readStream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         _readStream.Seek(0, SeekOrigin.Begin);
         return _readStream;
     }

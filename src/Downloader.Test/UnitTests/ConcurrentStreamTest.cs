@@ -199,6 +199,32 @@ public class ConcurrentStreamTest(ITestOutputHelper output) : BaseTestClass(outp
     }
 
     [Fact]
+    public async Task FileCanBeReadAgainAfterReadStreamIsDisposed()
+    {
+        // arrange
+        string path = Path.GetTempFileName();
+        try
+        {
+            await using var stream = new ConcurrentStream(path, 0, 0);
+            byte[] data = [1, 2, 3, 4];
+            byte[] read = new byte[4];
+            await stream.WriteAsync(0, data, data.Length, false);
+            await stream.FlushAsync();
+            await stream.OpenRead().DisposeAsync();
+
+            // act
+            await stream.OpenRead().ReadExactlyAsync(read);
+
+            // assert
+            Assert.Equal(data, read);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void PositionIsKeptUntilTheStreamIsCreated()
     {
         // arrange
