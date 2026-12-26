@@ -9,7 +9,7 @@ code change it describes.
 
 ---
 
-- **Last updated:** 2026-11-14
+- **Last updated:** 2026-12-26
 - **Branch:** develop
 - **Now working on:** release v7.1.0 (critical + high fixes of the 7.0.1 review)
 
@@ -24,6 +24,13 @@ code change it describes.
   issues are still open in their changes.
 
 ## Done (this session)
+
+- [x] **Fix: `IsPaused` stayed true after `Resume()`** (2026-12-26) — found by AppVeyor (`PauseResumeDownloadTest`, net10.0,
+  build 55343031). A download that finished between `Pause()` and `Resume()` made `Resume()` do nothing. Now `Resume()` always
+  clears the pause and a finished download keeps its status. Test: `ResumeClearsThePauseOfADownloadThatFinishedMeanwhile`.
+  `PauseResumeDownloadTest` also waits for its progress handler before it checks.
+
+- [x] **#261: write-only file handle** (2026-12-26) — merged PR #262 (slow NFS downloads); `OpenRead()` reopens a disposed read stream (`b9504e5`).
 
 - [x] **Release v7.1.0** (2026-11-14) — the 2 critical and 3 high fixes of the 7.0.1 review (PR #258, `d4ce9d9`): storage errors end the download (`StorageException`), the end is always reported, a setup error no longer hangs, resume checks the file, one writer per temp file.
 

@@ -16,6 +16,7 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
     private ConcurrentPacketBuffer<Packet> _inputBuffer;
     private volatile bool _disposed;
     private Stream _stream; // Lazy base stream
+    private FileStream _readStream;
     private long _position;
     private CancellationTokenSource _watcherCancelSource;
     private Task _watcherTask;
@@ -74,7 +75,7 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
     /// <summary>
     /// Gets a value indicating whether the stream supports reading.
     /// </summary>
-    [JsonIgnore] public bool CanRead => Stream?.CanRead == true;
+    [JsonIgnore] public bool CanRead => IsMemoryStream ? Stream?.CanRead == true : Stream?.CanWrite == true; // a file is read with its own handle
 
     /// <summary>
     /// Gets a value indicating whether the stream supports seeking.
@@ -189,9 +190,11 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
             if (_stream is not null)
                 return _stream;
 
+            // Write-only on purpose: with read access, the Linux NFS client reads each page from the
+            // server before a partial write, which makes downloads to a network share many times slower.
             _stream = IsMemoryStream
                 ? new MemoryStream()
-                : new FileStream(Path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+                : new FileStream(Path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
 
             if (_position > 0)
                 Seek(_position, SeekOrigin.Begin);
@@ -206,8 +209,17 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
     /// <returns>The stream for reading.</returns>
     public Stream OpenRead()
     {
-        Seek(0, SeekOrigin.Begin);
-        return Stream;
+        if (IsMemoryStream)
+        {
+            Seek(0, SeekOrigin.Begin);
+            return Stream;
+        }
+
+        Stream.Flush();
+        if (_readStream?.CanRead != true) // the caller may have disposed the last one
+            _readStream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        _readStream.Seek(0, SeekOrigin.Begin);
+        return _readStream;
     }
 
     /// <summary>
@@ -460,6 +472,7 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
             _disposed = true;
             _watcherCancelSource.Cancel(); // request the cancellation
             _stream?.Dispose();
+            _readStream?.Dispose();
             _inputBuffer.Dispose();
         }
     }
@@ -482,6 +495,8 @@ public class ConcurrentStream : TaskStateManagement, IDisposable, IAsyncDisposab
             }
             if (_stream is not null)
                 await _stream.DisposeAsync().ConfigureAwait(false);
+            if (_readStream is not null)
+                await _readStream.DisposeAsync().ConfigureAwait(false);
             _inputBuffer.Dispose();
         }
     }

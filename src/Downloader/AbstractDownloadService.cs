@@ -314,10 +314,10 @@ public abstract class AbstractDownloadService : IDownloadService, IDisposable, I
     /// </summary>
     public virtual void Resume()
     {
-        if (IsFinished)
-            return; // a finished download keeps its status
+        if (!IsFinished) // a finished download keeps its status
+            Package.SetState(DownloadStatus.Running);
 
-        Package.SetState(DownloadStatus.Running);
+        // Always: the download may have finished after Pause(), and IsPaused must not stay true.
         PauseTokenSource.Resume();
     }
 

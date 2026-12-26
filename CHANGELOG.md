@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [7.1.1] - 2026-12-26
+
+Faster downloads to network shares, and two small fixes. No public API is changed.
+
+### 🐛 Fixes
+
+- **Downloads to an NFS share were many times slower than the network (#261).** The file was open for reading and writing, so the Linux NFS client read each page from the server before it wrote a part of it. Now the file is open only for writing, and `ConcurrentStream.OpenRead()` uses its own read handle. Thanks to @smxgit for the report and the fix (#262).
+- **`ConcurrentStream.OpenRead()` works again after its stream was disposed.** If you disposed the stream it returned, the next call opens a new one.
+- **`IsPaused` could stay true after `Resume()`.** If the download finished between `Pause()` and `Resume()`, `Resume()` did nothing. Now it always clears the pause, and a finished download keeps its status.
+
 ## [7.1.0] - 2026-11-14
 
 Fixes for the 2 critical and 3 high issues of the 7.0.1 review. No public API is removed.
