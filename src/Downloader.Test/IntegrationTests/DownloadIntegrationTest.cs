@@ -274,6 +274,7 @@ public abstract class DownloadIntegrationTest : BaseTestClass, IDisposable
 
         // act
         await Downloader.DownloadFileTaskAsync(Url, GetTempNoFilename());
+        await WaitForProgressEvents(Downloader); // the handler may still be between Pause and Resume
         byte[] stream = await File.ReadAllBytesAsync(Downloader.Package.FileName);
 
         // assert

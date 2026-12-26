@@ -79,6 +79,29 @@ public class FinishedStateTest(ITestOutputHelper output) : BaseTestClass(output)
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task ResumeClearsThePauseOfADownloadThatFinishedMeanwhile()
+    {
+        // arrange: this event runs on the chunk's own thread after its last byte, so nothing waits for
+        // the pause any more and the download finishes while it is paused
+        DownloadConfiguration config = NewConfig();
+        config.ChunkCount = 1;
+        await using DownloadService service = new(config);
+        service.ChunkDownloadProgressChanged += (_, e) => {
+            if (e.ReceivedBytesSize == e.TotalBytesToReceive)
+                service.Pause();
+        };
+        await using Stream stream = await service.DownloadFileTaskAsync(DummyFileHelper.GetFileUrl(DummyFileHelper.FileSize1Kb));
+
+        // act
+        service.Resume();
+
+        // assert
+        Assert.False(service.IsPaused);
+        Assert.False(service.IsBusy);
+        Assert.Equal(DownloadStatus.Completed, service.Status);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task ClearWhileProbingStopsTheDownloadQuickly()
     {
         // arrange
