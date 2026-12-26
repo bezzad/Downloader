@@ -8,8 +8,8 @@
 #   3. Merges `develop` -> `master` (the default branch) and pushes `master`.
 #   4. Tags `vX.Y.Z` on `master` and pushes the tag. The tag push triggers
 #      .github/workflows/release.yml, which packs the NuGet package and publishes it to
-#      nuget.org + GitHub Packages using the repo's Actions secrets (NUGET_API_KEY,
-#      PACKAGE_TOKEN — this script never sees or needs those values), then attaches the
+#      nuget.org (Trusted Publishing, no API key) + GitHub Packages (PACKAGE_TOKEN Actions
+#      secret — this script never sees or needs it), then attaches the
 #      .nupkg/.snupkg to the GitHub Release for the tag.
 #   5. Waits for that workflow run to finish, then sets the curated release notes (your
 #      highlights + GitHub's auto-generated "What's Changed") on the release it created.

@@ -4,8 +4,12 @@ name: Release
 # the .nupkg/.snupkg to the GitHub Release for this tag. Triggered by scripts/release.sh (which bumps
 # <Version>/<PackageReleaseNotes>, merges develop -> master, and pushes the vX.Y.Z tag) or manually.
 #
-# Secrets required (repo settings -> Secrets and variables -> Actions):
-#   NUGET_API_KEY   - nuget.org API key
+# nuget.org uses Trusted Publishing, so there is no API key to renew: the NuGet/login step exchanges
+# this run's GitHub OIDC token for a short-lived key. The trust policy is at nuget.org -> Account ->
+# Trusted Publishing (owner bezzad, repo Downloader, workflow release.yml) under BehzadKhosravifar.
+# Renaming this file breaks that policy.
+#
+# Secret required (repo settings -> Secrets and variables -> Actions):
 #   PACKAGE_TOKEN   - a PAT with the `write:packages` scope, for GitHub Packages
 on:
   push:
@@ -44,6 +48,10 @@ jobs:
     name: Pack + publish NuGet package
     needs: test
     runs-on: ubuntu-latest
+    # Job-level permissions replace the top-level block, so contents: write is repeated here.
+    permissions:
+      contents: write
+      id-token: write # lets NuGet/login request the OIDC token
     outputs:
       tag: ${{ steps.tag.outputs.name }}
     steps:
@@ -97,13 +105,20 @@ jobs:
             src/Downloader/bin/nupkg/*.nupkg
           fail_on_unmatched_files: false
 
+      # `user` is the nuget.org account that owns the trust policy, not the GitHub user.
+      - name: NuGet login (Trusted Publishing)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: BehzadKhosravifar
+
       # --no-symbols: the package embeds its Source Link PDB (DebugType=embedded) and no separate symbol
       # package is built, so never attempt a symbol-server push (nuget.org rejects empty symbol packages).
       - name: Push to nuget.org
         run: |
           dotnet nuget push "src/Downloader/bin/nupkg/*.nupkg" \
             --source https://api.nuget.org/v3/index.json \
-            --api-key "${{ secrets.NUGET_API_KEY }}" \
+            --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
             --no-symbols \
             --skip-duplicate
 

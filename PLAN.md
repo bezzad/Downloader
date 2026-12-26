@@ -11,7 +11,7 @@ code change it describes.
 
 - **Last updated:** 2026-12-26
 - **Branch:** develop
-- **Now working on:** release v7.1.0 (critical + high fixes of the 7.0.1 review)
+- **Now working on:** nothing active; v7.1.1 is released
 
 ---
 
@@ -24,6 +24,10 @@ code change it describes.
   issues are still open in their changes.
 
 ## Done (this session)
+
+- [x] **Release v7.1.1** (2026-12-26, `3cf0340`) — write-only file handle for NFS (#261, PR #262), `OpenRead()` reopens a disposed read stream, `Resume()` always clears the pause.
+
+- [x] **`release.yml` uses nuget.org Trusted Publishing** (2026-12-26) — the old `NUGET_API_KEY` was refused (403) for v7.1.1, and new keys last at most 30 days. The next release is its first real run; then the `NUGET_API_KEY` secret can be deleted.
 
 - [x] **Fix: `IsPaused` stayed true after `Resume()`** (2026-12-26) — found by AppVeyor (`PauseResumeDownloadTest`, net10.0,
   build 55343031). A download that finished between `Pause()` and `Resume()` made `Resume()` do nothing. Now `Resume()` always
