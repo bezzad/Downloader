@@ -7,6 +7,17 @@ public class ReadLoopTest
 {
     private const int KiB = 1024;
 
+    [Fact]
+    public void DefaultReadSizeRespectsLiveSpeedLimit()
+    {
+        DownloadConfiguration config = new();
+        Assert.Equal(16 * KiB, config.BufferBlockSize);
+        config.MaximumBytesPerSecond = 3000;
+        Assert.Equal(3000, config.BufferBlockSize);
+        config.MaximumBytesPerSecond = 0;
+        Assert.Equal(16 * KiB, config.BufferBlockSize);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(16)]
