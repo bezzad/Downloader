@@ -11,6 +11,12 @@ using System.Security.Cryptography.X509Certificates;
 const int MiB = 1024 * 1024;
 const int FastSize = 64 * MiB;
 
+if (args[0] == "logging")
+{
+    Logging.Measure();
+    return;
+}
+
 if (args[0] == "serve")
 {
     // Keep data generation, TLS and server CPU out of the client measurements.
@@ -43,11 +49,14 @@ string scenario = args[0];
 int chunks = int.Parse(args[1]);
 int buffer = int.Parse(args[2]) * 1024;
 int bytes = scenario switch {
+    "tiny" => 1024,
     "limited" => MiB,
     "small" => MiB / 2,
     "wan" => 8 * MiB,
     _ => FastSize
 };
+int repetitions = scenario == "tiny" ? 100 : 1;
+ILogger logger = Logging.GetLogger(args.Length > 3 ? args[3] : "none");
 string host = scenario == "http" ? "http://127.0.0.1:5080" : "https://127.0.0.1:5443";
 string path = Path.GetTempFileName();
 using X509Certificate2 pinned = X509Certificate2.CreateFromPem(File.ReadAllText("localhost.crt"));
@@ -65,8 +74,11 @@ try
     TimeSpan cpu = process.TotalProcessorTime;
     long allocated = GC.GetTotalAllocatedBytes(true);
     Stopwatch watch = Stopwatch.StartNew();
-    long reads = await Fetch(scenario == "small" ? "small" : $"{scenario}/file", bytes, buffer,
-        scenario == "limited" ? 4 * MiB : 0);
+    long reads = 0;
+    for (int i = 0; i < repetitions; i++)
+        reads += await Fetch(scenario == "small" ? "small" : $"{scenario}/file", bytes, buffer,
+            scenario == "limited" ? 4 * MiB : 0);
+    bytes *= repetitions;
     watch.Stop();
     allocated = GC.GetTotalAllocatedBytes(true) - allocated;
     process.Refresh();
@@ -91,6 +103,8 @@ async Task<long> Fetch(string route, int size, int block, int limit)
         MaxTryAgainOnFailure = 0
     };
     await using DownloadService service = new(config);
+    if (logger != null)
+        service.AddLogger(logger);
     long count = 0;
     int actualChunks = 0;
     service.ChunkDownloadProgressChanged += (_, _) => {
