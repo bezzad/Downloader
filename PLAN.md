@@ -9,13 +9,15 @@ code change it describes.
 
 ---
 
-- **Last updated:** 2026-12-26
+- **Last updated:** 2026-12-31
 - **Branch:** develop
-- **Now working on:** nothing active; v7.1.1 is released
+- **Now working on:** faster-read-loop (M2, M14 and queue memory)
 
 ---
 
 ## Active
+
+- [~] Measure BufferBlockSize and fix throttling, read overhead and queue accounting.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,
