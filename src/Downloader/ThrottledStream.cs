@@ -13,7 +13,7 @@ internal class ThrottledStream : Stream
     public const long Infinite = long.MaxValue;
     private readonly Stream _baseStream;
     private long _bandwidthLimit;
-    private Bandwidth _bandwidth;
+    private double _nextDueMs = Environment.TickCount64;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="T:ThrottledStream" /> class.
@@ -42,13 +42,7 @@ internal class ThrottledStream : Stream
     {
         // Changed from another thread while a chunk reads (issue #247), so keep it atomic and visible.
         get => Interlocked.Read(ref _bandwidthLimit);
-        set
-        {
-            long limit = value <= 0 ? Infinite : value;
-            Interlocked.Exchange(ref _bandwidthLimit, limit);
-            _bandwidth ??= new Bandwidth();
-            _bandwidth.BandwidthLimit = limit;
-        }
+        set => Interlocked.Exchange(ref _bandwidthLimit, value <= 0 ? Infinite : value);
     }
 
     /// <inheritdoc />
@@ -132,23 +126,18 @@ internal class ThrottledStream : Stream
         base.Close();
     }
 
-    private async Task Throttle(int transmissionVolume, CancellationToken cancellationToken = default)
+    private Task Throttle(int transmissionVolume, CancellationToken cancellationToken = default)
     {
-        // Make sure the buffer isn't empty.
-        if (BandwidthLimit != Infinite && transmissionVolume > 0)
-        {
-            // Calculate the time to sleep.
-            _bandwidth.CalculateSpeed(transmissionVolume);
-            await Sleep(_bandwidth.PopSpeedRetrieveTime(), cancellationToken).ConfigureAwait(false);
-        }
-    }
+        long limit = BandwidthLimit;
+        if (limit == Infinite || transmissionVolume == 0)
+            return Task.CompletedTask;
 
-    private static async Task Sleep(int time, CancellationToken cancellationToken)
-    {
-        if (time > 0)
-        {
-            await Task.Delay(time, cancellationToken).ConfigureAwait(false);
-        }
+        // Carry fractional milliseconds across reads. Resetting the byte count each second
+        // used to credit the last delay of one interval to the next interval as well.
+        long now = Environment.TickCount64;
+        _nextDueMs = Math.Max(now, _nextDueMs + transmissionVolume * 1000d / limit);
+        int delay = (int)(_nextDueMs - now);
+        return delay > 0 ? Task.Delay(delay, cancellationToken) : Task.CompletedTask;
     }
 
     /// <inheritdoc />
