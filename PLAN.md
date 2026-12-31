@@ -10,14 +10,15 @@ code change it describes.
 ---
 
 - **Last updated:** 2026-12-31
-- **Branch:** develop
+- **Branch:** perf/measure-read-buffer
 - **Now working on:** faster-read-loop (M2, M14 and queue memory)
 
 ---
 
 ## Active
 
-- [~] Verify 32 KiB and multi-block pause and cancellation tests on all three platforms.
+- [~] PR #263 follow-up. Reproduce Windows pacing, small rentals, timeout and queue failures in Actions.
+- [ ] Verify generated logging, compare final buffer sizes and record platform results.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,
