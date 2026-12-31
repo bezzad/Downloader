@@ -42,7 +42,8 @@ public class ReadLoopQueueTest
             queue.Dispose();
         else
             queue.Close();
-        Assert.False(await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
+        bool accepted = await waiting.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.False(accepted);
         Assert.True(flush.IsCompletedSuccessfully);
         Assert.True(marker.Flushed.Task.IsCanceled);
         Assert.True(queue.IsEmpty);

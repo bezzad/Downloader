@@ -20,7 +20,7 @@ public class ReadLoopPacingTest
         Stopwatch elapsed = Stopwatch.StartNew();
         // Bound runtime even on a coarse Windows timer with a broken limiter.
         while (source.Position < source.Length && elapsed.ElapsedMilliseconds < 2500)
-            await stream.ReadAsync(buffer.AsMemory());
+            if (await stream.ReadAsync(buffer.AsMemory()) == 0) break;
 
         double fraction = source.Position / (elapsed.Elapsed.TotalSeconds * limit);
         Assert.InRange(fraction, 0.90, 1.05);
@@ -31,7 +31,7 @@ public class ReadLoopPacingTest
     {
         byte[] buffer = new byte[32 * KiB];
         await using ThrottledStream stream = new(new MemoryStream(new byte[5 * buffer.Length]), 64 * KiB);
-        await stream.ReadAsync(buffer.AsMemory());
+        Assert.Equal(buffer.Length, await stream.ReadAsync(buffer.AsMemory()));
         await Task.Delay(650);
         Stopwatch elapsed = Stopwatch.StartNew();
         for (int i = 0; i < 4; i++)
