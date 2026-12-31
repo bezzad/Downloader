@@ -17,7 +17,7 @@ code change it describes.
 
 ## Active
 
-- [~] Measure BufferBlockSize and fix throttling, read overhead and queue accounting.
+- [~] Compare the read loop before and after the fixes on Actions, then choose a default for BufferBlockSize.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,

@@ -1,0 +1,50 @@
+name: Measure download buffers
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Library revision for comparison
+        default: 0ceb03e380b60c224c2a1b04865d5c7753786026
+        required: true
+  push:
+    branches: [perf/measure-read-buffer]
+    paths: ['src/Downloader.Benchmark/**', '.github/workflows/read-buffer.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.baseline || '0ceb03e380b60c224c2a1b04865d5c7753786026' }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build identical clients with each library
+        run: |
+          mkdir -p baseline/src/Downloader.Benchmark
+          cp src/Downloader.Benchmark/{*.cs,*.csproj} baseline/src/Downloader.Benchmark/
+          dotnet build baseline/src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/base" -v q --nologo
+          dotnet build src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/candidate" -v q --nologo
+      - name: Compare paired downloads
+        working-directory: ${{ runner.temp }}
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+            -addext 'subjectAltName=IP:127.0.0.1' -keyout localhost.key -out localhost.crt
+          dotnet candidate/Downloader.Benchmark.dll serve &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused --fail -o /dev/null http://127.0.0.1:5080/http/file/1
+          python3 "$GITHUB_WORKSPACE/src/Downloader.Benchmark/measure.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: buffer-runs
+          path: ${{ runner.temp }}/runs.csv
