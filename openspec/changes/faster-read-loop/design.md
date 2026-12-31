@@ -58,31 +58,38 @@ and range. The artifact has every sample.
 
 ## Decision
 
-[The first 540 trials](https://github.com/bezzad/Downloader/actions/runs/52980258983)
-compared `0ceb03e` with `7839428` on .NET 10. Median throughput in MiB/s on fast links follows.
-The number after each protocol is the chunk count. TLS uses HTTP/1.1 and H2 uses TLS.
+[Run A](https://github.com/bezzad/Downloader/actions/runs/52980258983) tested the first loop fix
+(`7839428`). [Run B](https://github.com/bezzad/Downloader/actions/runs/52982439626) included the
+one-second pacing correction (`11b6b00`). Both compared against `0ceb03e` on .NET 10, with 540
+trials each. The runners had very different baseline speeds. Compare medians within a run.
 
-| KiB | HTTP 1 | HTTP 8 | TLS 1 | TLS 8 | H2 1 | H2 8 |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Original 1 | 126.9 | 133.6 | 124.5 | 116.8 | 140.1 | 139.3 |
-| 1 | 140.3 | 144.3 | 141.4 | 125.4 | 143.6 | 144.4 |
-| 4 | 167.4 | 167.0 | 161.6 | 157.1 | 166.3 | 169.6 |
-| 8 | 178.9 | 176.5 | 180.8 | 158.5 | 170.1 | 179.9 |
-| **16** | 190.0 | 195.4 | 185.2 | 168.5 | 188.9 | 181.7 |
-| 32 | 199.2 | 205.2 | 186.4 | 171.7 | 176.9 | 180.9 |
-| 64 | 197.3 | 198.2 | 187.8 | 165.2 | 174.5 | 179.5 |
-| 128 | 204.4 | 198.8 | 187.7 | 182.3 | 172.3 | 183.9 |
-| 256 | 204.5 | 209.4 | 186.4 | 170.6 | 175.5 | 179.1 |
-| 1024 | 202.1 | 199.6 | 197.5 | 173.3 | 168.8 | 179.5 |
+The table shows fast-link MiB/s on run B. TLS is HTTPS over HTTP/1.1 and H2 uses TLS. The
+number after each protocol is the chunk count. The last column averages the fraction of peak
+speed across both runs. For each of the 12 fast cases (six per runner), divide the median by
+the fastest candidate median for that case, then give each case equal weight.
 
-16 KiB was the first size within 10% of the best median in each fast case. The one-chunk
-HTTPS runs at 16 KiB spanned 182–196 MiB/s, overlapping 32 KiB (185–196) and 64 KiB
-(187–195). Median client CPU time fell from 755 to 145 ms, allocated memory from 56 to
-3.3 MiB and peak RSS from 131 to 71 MiB. At eight chunks, HTTPS allocated 53 MiB at
-16 KiB, 49 at 32 KiB and 123 at 64 KiB. Large buffers can still help plain HTTP.
+| KiB | HTTP 1 | HTTP 8 | TLS 1 | TLS 8 | H2 1 | H2 8 | Mean of relative speeds |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 1 | 268.5 | 308.5 | 237.4 | 230.2 | 265.1 | 245.7 | — |
+| 1 | 275.2 | 327.5 | 269.4 | 296.0 | 298.3 | 307.1 | 55.8% |
+| 4 | 503.8 | 505.2 | 428.3 | 392.8 | 452.8 | 481.4 | 72.9% |
+| 8 | 724.5 | 497.7 | 538.0 | 379.5 | 543.3 | 594.7 | 80.8% |
+| 16 | 789.5 | 650.4 | 618.6 | 495.5 | 578.6 | 660.4 | 88.9% |
+| **32** | 991.4 | 769.7 | 682.9 | 573.2 | 560.8 | 647.9 | 93.1% |
+| 64 | 979.3 | 800.7 | 654.4 | 554.8 | 585.6 | 607.3 | 91.8% |
+| 128 | 1052.7 | 1020.5 | 641.2 | 572.1 | 560.7 | 608.7 | 94.9% |
+| 256 | 1072.0 | 1038.2 | 636.5 | 670.7 | 517.1 | 593.1 | 95.3% |
+| 1024 | 1080.3 | 1091.5 | 650.5 | 587.3 | 541.3 | 578.3 | 94.9% |
 
-With 16 KiB, mean nonempty reads on one chunk were 16,368 B for HTTP, 14,321 for HTTPS,
-16,380 for H2 and 1,036 for paced writes. At 64 KiB the first three means were 64,280,
-28,091 and 28,557 B. With the 4 MiB/s cap and a 64 KiB buffer, throughput rose from 1.67
-to 3.90 MiB/s. Paced transfers stayed near 0.86 MiB/s. Shaped single-chunk HTTPS was
-noisy (2.32–8.64 MiB/s at 32 KiB), so it cannot establish a typical internet speedup.
+Run A suggested 16 KiB, within 10% of the fastest median in all six fast cases on that runner.
+On run B moving from 16 to 32 KiB improved HTTP and HTTPS by 10–26% while H2 lost 2–3%.
+32 KiB is the smallest size above 90% on average. 64 KiB did no better overall and more
+than doubled eight-chunk HTTPS allocations on both runners (49 to 123 MiB and 50 to 106 MiB).
+Larger sizes can help very fast plain HTTP. This comparison cannot predict how many users benefit.
+
+On run B, single-chunk HTTPS rose from 237 (226–238) to 683 (666–719) MiB/s. Client CPU fell
+from 782 to 158 ms, managed allocations from 55.9 to 2.7 MiB and peak RSS from 130 to 70 MiB.
+Run A went from 124 to 186 MiB/s. With 32 KiB on run B, mean nonempty reads were 32,625 B for
+HTTP, 28,209 for HTTPS, 20,694 for H2 and 1,034 for paced writes. At a 4 MiB/s limit with
+a 64 KiB buffer throughput rose from 1.55 to 3.94 MiB/s. Paced transfers stayed near
+0.86 MiB/s. Shaped single-chunk HTTPS was noisy (2.33–8.94 MiB/s at 32 KiB).

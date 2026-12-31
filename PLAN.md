@@ -17,7 +17,7 @@ code change it describes.
 
 ## Active
 
-- [~] Verify the 32 KiB candidate after a second set of 540 trials and test pause and cancellation across multiple blocks.
+- [~] Verify 32 KiB and multi-block pause and cancellation tests on all three platforms.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,
@@ -27,7 +27,7 @@ code change it describes.
 
 ## Done (this session)
 
-- [x] **Read loop and buffer sizing** (PR #263, `bb3f556`, `6afc967`, `11b6b00`) — compared nine sizes in 540 trials, fixed throttling, timeout reuse and write queue accounting. All 43 focused tests passed on Actions. See [measurements](openspec/changes/faster-read-loop/design.md).
+- [x] **Read loop and buffer sizing** (PR #263, `bb3f556`, `6afc967`, `11b6b00`) — selected 32 KiB from 1,080 trials, fixed throttling, timeout reuse and write queue accounting. All 43 focused tests passed before adjusting the default from 16 to 32 KiB. See [measurements](openspec/changes/faster-read-loop/design.md).
 
 - [x] **Release v7.1.1** (2026-12-26, `3cf0340`) — write-only file handle for NFS (#261, PR #262), `OpenRead()` reopens a disposed read stream, `Resume()` always clears the pause.
 
