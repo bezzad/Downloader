@@ -51,7 +51,9 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     } = 1;
 
     /// <summary>
-    /// Gets or sets the stream buffer size which is used for the size of blocks.
+    /// Maximum bytes requested per network read, from 1 to 1,048,576 (default 1,024).
+    /// The getter is capped by <see cref="MaximumSpeedPerChunk"/>. Reads may return fewer bytes.
+    /// Larger values can reduce progress event frequency and increase memory per queued block.
     /// </summary>
     public int BufferBlockSize
     {
@@ -181,9 +183,8 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     public RequestConfiguration RequestConfiguration { get; set; } = new(); // default requests configuration
 
     /// <summary>
-    /// Gets or sets the read timeout, in milliseconds, for a single stream block (one
-    /// <see cref="BufferBlockSize"/>-sized read). This is a per-read deadline, not a connection
-    /// timeout: it only fires when an individual block read stalls for longer than this. The default
+    /// Timeout in milliseconds for one network read. Pauses, storage waits and intentional
+    /// bandwidth delays are excluded. The default
     /// is deliberately generous (5 s) because throttled/bursty servers (e.g. video CDNs) routinely
     /// pause more than a second between bursts on a perfectly healthy connection; a too-small value
     /// turns those normal pauses into spurious "timeout" failures.
@@ -248,9 +249,9 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Gets or sets the maximum amount of memory, in bytes, that the Downloader library is allowed
-    /// to allocate for buffering downloaded content. Once this limit is reached, the library will
-    /// stop downloading and start writing the buffered data to a file stream before continuing.
+    /// Pauses producers when the write queue reaches this many bytes of buffer capacity,
+    /// including unused space in rented arrays and live data copies. Concurrent operations can
+    /// exceed this threshold. It excludes in-flight buffers, pool caches and the destination.
     /// The default value is 0, which indicates unlimited buffering.
     /// 
     /// This setting is particularly useful when:

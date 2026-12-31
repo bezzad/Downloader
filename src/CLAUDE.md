@@ -87,7 +87,10 @@ DownloadFileTaskAsync(url, path)
 `ChunkDownloader` rents buffers from `ArrayPool<byte>.Shared`, wraps them in `Packet`s (buffer +
 position) and pushes to `ConcurrentPacketBuffer`. A single `LongRunning` `Watcher` task in
 `ConcurrentStream` dequeues packets, writes them to the underlying stream in order, and returns the
-buffers. `MaximumMemoryBufferBytes` bounds the queue (back-pressure).
+buffers. `MaximumMemoryBufferBytes` pauses producers based on queued array capacity and live copies.
+In-flight blocks can exceed the threshold. `ChunkDownloader` reuses a linked timeout source for each
+attempt. `ThrottledStream` stops the read timer before pacing the returned bytes with user cancellation.
+See [read buffer measurements](../openspec/changes/faster-read-loop/design.md).
 
 ### Auto-resume (`.download` files)
 

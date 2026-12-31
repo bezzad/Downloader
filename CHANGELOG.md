@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Speed limits now count bytes actually read. Intentional bandwidth delays no longer trigger `BlockTimeout`.
+- The read loop reuses its timeout source and skips disabled debug messages. Reads respect `BufferBlockSize` even when the pool rents a larger array.
+- `MaximumMemoryBufferBytes` accounts for the full arrays in the write queue, so short reads can pause producers sooner.
+
 ## [7.1.1] - 2026-12-26
 
 Faster downloads to network shares, and two small fixes. No public API is changed.
