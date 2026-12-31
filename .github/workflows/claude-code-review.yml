@@ -44,3 +44,20 @@ jobs:
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
 
+
+      - name: Identify review service failures without exposing the transcript
+        if: failure() && steps.claude-review.outcome == 'failure'
+        run: |
+          file="$RUNNER_TEMP/claude-execution-output.json"
+          if [[ -f "$file" ]]; then
+            jq -r '
+              [.. | objects | select(.is_error == true or .error != null) | .result, .error]
+              | tostring | ascii_downcase
+              | if test("expired|invalid.*token|not logged in|authentication|401|unauthorized|oauth") then "Authentication error"
+                elif test("quota|rate.limit|usage.limit|429|hit your limit") then "Usage limit"
+                elif test("billing|credit|subscription") then "Billing error"
+                elif test("model.*(not found|available|access)|404") then "Model unavailable"
+                elif test("forbidden|403|not allowed") then "Access denied"
+                elif test("overloaded|5[0-9][0-9]|timeout|connection") then "Service or network failure"
+                else "Unclassified review failure" end' "$file"
+          fi
