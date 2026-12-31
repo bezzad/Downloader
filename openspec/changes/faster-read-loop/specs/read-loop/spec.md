@@ -14,3 +14,19 @@ when debug logging is off.
 #### Scenario: Many reads
 - **WHEN** a chunk makes many reads
 - **THEN** no new cancel source is made per read
+
+### Requirement: Limit accuracy across timer ticks
+A limited read SHALL account for actual bytes across scheduler delays. Idle time SHALL NOT
+accumulate unbounded credit. A new cap SHALL apply to the next read.
+
+#### Scenario: In-flight reduction
+- **WHEN** a caller lowers the cap to 1 KiB/s while a 32 KiB read is in flight
+- **THEN** the current block finishes at its original limit and the next request is at most 1 KiB
+
+### Requirement: Bound the rental and the read
+A known chunk SHALL use the smaller of the remaining length and the configured maximum for
+both the rental request and the read slice. An open-ended chunk SHALL use the maximum until EOF.
+
+#### Scenario: Last byte after resume
+- **WHEN** one byte remains in the chunk
+- **THEN** request one byte, report it once and stop without a zero-length read

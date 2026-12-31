@@ -93,3 +93,18 @@ Run A went from 124 to 186 MiB/s. With 32 KiB on run B, mean nonempty reads were
 HTTP, 28,209 for HTTPS, 20,694 for H2 and 1,034 for paced writes. At a 4 MiB/s limit with
 a 64 KiB buffer throughput rose from 1.55 to 3.94 MiB/s. Paced transfers stayed near
 0.86 MiB/s. Shaped single-chunk HTTPS was noisy (2.33–8.94 MiB/s at 32 KiB).
+
+## Small files and progress
+
+[Issue 95](https://github.com/bezzad/Downloader/issues/95) compared one request with 16 chunks for
+a 3 KiB file. Extra requests were slower. [4046f75](https://github.com/bezzad/Downloader/commit/4046f7518d68228c42a74e9ee570965965079264)
+added `MinimumSizeOfChunking` for that reason. Its default remains 512 bytes.
+[Issue 84](https://github.com/bezzad/Downloader/issues/84) reported zero percent on a short download.
+The server omitted Content-Length. With an unknown length, count bytes and read until EOF.
+Neither issue identified the buffer rental as its cause.
+
+The tiny-file benchmark times 100 successive 1 KiB HTTPS downloads per sample with one
+shared HTTP client. Each file gets a new DownloadService and the same destination path.
+Compare the original 1 KiB and candidate 32 KiB defaults. Counts and bytes cover the batch.
+This includes file creation, metadata requests and flushing. Unit tests inspect the exact
+read slice and underlying pool bucket independently of elapsed time.

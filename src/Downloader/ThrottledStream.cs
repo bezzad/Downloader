@@ -85,8 +85,9 @@ internal class ThrottledStream : Stream
     /// <inheritdoc />
     public override int Read(byte[] buffer, int offset, int count)
     {
+        long limit = BandwidthLimit;
         int read = _baseStream.Read(buffer, offset, count);
-        Throttle(read).Wait();
+        Throttle(read, limit).Wait();
         return read;
     }
 
@@ -94,29 +95,33 @@ internal class ThrottledStream : Stream
         ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-        ReadAsync(buffer, cancellationToken, null);
+        ReadAsync(buffer, cancellationToken, null, BandwidthLimit);
 
     internal async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken,
-        CancellationTokenSource readTimeout)
+        CancellationTokenSource readTimeout, double limit)
     {
         int read = await _baseStream.ReadAsync(buffer, readTimeout?.Token ?? cancellationToken).ConfigureAwait(false);
         // Only the network read has a deadline. An intentional delay must still honor user cancellation.
         readTimeout?.CancelAfter(Timeout.Infinite);
-        await Throttle(read, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        // Some streams report EOF when Close races a pending read. Never accept that as success.
+        if (readTimeout?.IsCancellationRequested == true)
+            throw new TaskCanceledException("The read deadline expired.");
+        await Throttle(read, limit, cancellationToken).ConfigureAwait(false);
         return read;
     }
 
     /// <inheritdoc />
     public override void Write(byte[] buffer, int offset, int count)
     {
-        Throttle(count).Wait();
+        Throttle(count, BandwidthLimit).Wait();
         _baseStream.Write(buffer, offset, count);
     }
 
     /// <inheritdoc />
     public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
-        await Throttle(count, cancellationToken).ConfigureAwait(false);
+        await Throttle(count, BandwidthLimit, cancellationToken).ConfigureAwait(false);
         await _baseStream.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
     }
 
@@ -126,16 +131,16 @@ internal class ThrottledStream : Stream
         base.Close();
     }
 
-    private Task Throttle(int transmissionVolume, CancellationToken cancellationToken = default)
+    private Task Throttle(int transmissionVolume, double limit, CancellationToken cancellationToken = default)
     {
-        long limit = BandwidthLimit;
         if (limit == Infinite || transmissionVolume == 0)
             return Task.CompletedTask;
 
-        // Carry fractional milliseconds across reads. Resetting the byte count each second
-        // used to credit the last delay of one interval to the next interval as well.
+        // Keep up to three coarse Windows ticks of oversleep. Clamp before adding this block
+        // so a long pause cannot pay for an entire large read on a slow connection.
+        const int maxCreditMs = 50;
         long now = Environment.TickCount64;
-        _nextDueMs = Math.Max(now, _nextDueMs + transmissionVolume * 1000d / limit);
+        _nextDueMs = Math.Max(now - maxCreditMs, _nextDueMs) + transmissionVolume * 1000d / limit;
         int delay = (int)(_nextDueMs - now);
         return delay > 0 ? Task.Delay(delay, cancellationToken) : Task.CompletedTask;
     }

@@ -17,7 +17,7 @@ code change it describes.
 
 ## Active
 
-- [~] PR #263 follow-up. Reproduce Windows pacing, small rentals, timeout and queue failures in Actions.
+- [~] PR #263 follow-up. Verify pacing, sizing, logging and queue changes after the Windows regression run.
 - [ ] Verify generated logging, compare final buffer sizes and record platform results.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
@@ -27,6 +27,8 @@ code change it describes.
   issues are still open in their changes.
 
 ## Done (this session)
+
+- [x] **Reproduce PR #263 regressions** (`e7afd2f`). [Windows](https://github.com/bezzad/Downloader/actions/runs/53027155871) reached 47% and 26% of 10 and 20 MiB/s with 32 KiB reads. Short reads, late EOF, pause and queue shutdown also failed.
 
 - [x] **Read loop and buffer sizing** (PR #263, `bb3f556`, `6afc967`, `11b6b00`) — selected 32 KiB from 1,080 trials, fixed throttling, timeout reuse and write queue accounting. All 43 focused tests passed before adjusting the default from 16 to 32 KiB. See [measurements](openspec/changes/faster-read-loop/design.md).
 

@@ -2,7 +2,7 @@ using Moq;
 
 namespace Downloader.Test.UnitTests;
 
-public class ReadLoopPacingTest
+public class ReadLoopPacingTest(ITestOutputHelper output)
 {
     private const int KiB = 1024;
     private const int MiB = KiB * KiB;
@@ -23,6 +23,7 @@ public class ReadLoopPacingTest
             if (await stream.ReadAsync(buffer.AsMemory()) == 0) break;
 
         double fraction = source.Position / (elapsed.Elapsed.TotalSeconds * limit);
+        output.WriteLine($"Cap {limitMiB} MiB/s, block {blockKiB} KiB, achieved {fraction:P2}");
         Assert.InRange(fraction, 0.90, 1.05);
     }
 
