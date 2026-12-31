@@ -11,11 +11,11 @@ public class ReadLoopTest
     public void DefaultReadSizeRespectsLiveSpeedLimit()
     {
         DownloadConfiguration config = new();
-        Assert.Equal(16 * KiB, config.BufferBlockSize);
+        Assert.Equal(32 * KiB, config.BufferBlockSize);
         config.MaximumBytesPerSecond = 3000;
         Assert.Equal(3000, config.BufferBlockSize);
         config.MaximumBytesPerSecond = 0;
-        Assert.Equal(16 * KiB, config.BufferBlockSize);
+        Assert.Equal(32 * KiB, config.BufferBlockSize);
     }
 
     [Theory]

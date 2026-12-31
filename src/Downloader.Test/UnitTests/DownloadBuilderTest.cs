@@ -269,8 +269,10 @@ public class DownloadBuilderTest : BaseTestClass
     {
         // arrange
         int pauseCount = 0;
+        // Allow at least ten progress callbacks even if each read fills the buffer.
+        string url = DummyFileHelper.GetFileUrl(16L * new DownloadConfiguration().BufferBlockSize);
         IDownload downloader = DownloadBuilder.New()
-            .WithUrl(_url)
+            .WithUrl(url)
             .WithFileLocation(_path)
             .Build();
 
