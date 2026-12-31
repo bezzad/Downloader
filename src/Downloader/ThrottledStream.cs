@@ -91,15 +91,25 @@ internal class ThrottledStream : Stream
     /// <inheritdoc />
     public override int Read(byte[] buffer, int offset, int count)
     {
-        Throttle(count).Wait();
-        return _baseStream.Read(buffer, offset, count);
+        int read = _baseStream.Read(buffer, offset, count);
+        Throttle(read).Wait();
+        return read;
     }
 
-    public override async Task<int> ReadAsync(byte[] buffer, int offset, int count,
-        CancellationToken cancellationToken)
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        ReadAsync(buffer, cancellationToken, null);
+
+    internal async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken,
+        CancellationTokenSource readTimeout)
     {
-        await Throttle(count, cancellationToken).ConfigureAwait(false);
-        return await _baseStream.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
+        int read = await _baseStream.ReadAsync(buffer, readTimeout?.Token ?? cancellationToken).ConfigureAwait(false);
+        // Only the network read has a deadline. An intentional delay must still honor user cancellation.
+        readTimeout?.CancelAfter(Timeout.Infinite);
+        await Throttle(read, cancellationToken).ConfigureAwait(false);
+        return read;
     }
 
     /// <inheritdoc />
@@ -125,7 +135,7 @@ internal class ThrottledStream : Stream
     private async Task Throttle(int transmissionVolume, CancellationToken cancellationToken = default)
     {
         // Make sure the buffer isn't empty.
-        if (BandwidthLimit > 0 && transmissionVolume > 0)
+        if (BandwidthLimit != Infinite && transmissionVolume > 0)
         {
             // Calculate the time to sleep.
             _bandwidth.CalculateSpeed(transmissionVolume);

@@ -21,6 +21,7 @@ namespace Downloader;
 internal class ConcurrentPacketBuffer<T>(ILogger logger = null) : IReadOnlyCollection<T>, IDisposable
     where T : ISizeableObject, IDisposable
 {
+    private long _queuedBytes;
     private volatile bool _disposed;
     private volatile bool _closed; // the consumer is gone: no new item is taken
     private readonly SemaphoreSlim _queueConsumeLocker = new(0);
@@ -63,9 +64,11 @@ internal class ConcurrentPacketBuffer<T>(ILogger logger = null) : IReadOnlyColle
     {
         ObjectDisposedException.ThrowIf(_disposed || _closed, this);
         _flushBlocker.Pause();
+        // Charge before publishing. The consumer may return the array as soon as it sees the packet.
+        long queued = Interlocked.Add(ref _queuedBytes, item.RetainedBytes);
         _queue.Enqueue(item);
         _queueConsumeLocker.Release();
-        StopAddingIfLimitationExceeded(item.Length);
+        StopAddingIfLimitationExceeded(queued);
     }
 
     public async Task<bool> TryAddAsync(T item)
@@ -89,6 +92,7 @@ internal class ConcurrentPacketBuffer<T>(ILogger logger = null) : IReadOnlyColle
             await _queueConsumeLocker.WaitAsync(cancellation).ConfigureAwait(false);
             if (_queue.TryDequeue(out T item) && item != null)
             {
+                Interlocked.Add(ref _queuedBytes, -item.RetainedBytes);
                 await callbackTask(item, cancellation).ConfigureAwait(false);
             }
         }
@@ -98,16 +102,16 @@ internal class ConcurrentPacketBuffer<T>(ILogger logger = null) : IReadOnlyColle
         }
     }
 
-    private void StopAddingIfLimitationExceeded(long packetSize)
+    private void StopAddingIfLimitationExceeded(long queued)
     {
-        if (BufferSize < packetSize * Count)
+        if (queued >= BufferSize)
         {
-            logger?.LogDebug($"ConcurrentPacketBuffer: Stop writing packets to the queue on " +
-                             $"size {packetSize * Count}bytes until the memory is free");
+            if (logger?.IsEnabled(LogLevel.Debug) == true)
+                logger.LogDebug("Pausing writers with {QueuedBytes} bytes queued", queued);
             StopAdding();
             // The consumer may have emptied the queue between the check and the stop. Then it already
             // looked for an empty queue and will not look again, so resume here or adding stays stopped.
-            if (IsEmpty)
+            if (IsEmpty || _closed || _disposed)
                 ResumeAdding();
         }
     }
@@ -148,13 +152,15 @@ internal class ConcurrentPacketBuffer<T>(ILogger logger = null) : IReadOnlyColle
 
     private void StopAdding()
     {
-        logger?.LogDebug("ConcurrentPacketBuffer: stop writing new items to the list by blocking writer threads");
+        if (logger?.IsEnabled(LogLevel.Debug) == true)
+            logger.LogDebug("ConcurrentPacketBuffer: stop writing new items to the list by blocking writer threads");
         _addingBlocker.Pause();
     }
 
     private void ResumeAdding()
     {
-        logger?.LogDebug("ConcurrentPacketBuffer: resume writing new item to the list");
+        if (logger?.IsEnabled(LogLevel.Debug) == true)
+            logger.LogDebug("ConcurrentPacketBuffer: resume writing new item to the list");
         _addingBlocker.Resume();
     }
 

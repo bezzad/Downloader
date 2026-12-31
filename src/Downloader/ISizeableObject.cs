@@ -2,5 +2,5 @@
 
 internal interface ISizeableObject
 {
-    public int Length { get; }
+    public long RetainedBytes { get; }
 }
