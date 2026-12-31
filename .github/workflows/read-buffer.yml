@@ -6,9 +6,6 @@ on:
         description: Library revision for comparison
         default: 0ceb03e380b60c224c2a1b04865d5c7753786026
         required: true
-  push:
-    branches: [perf/measure-read-buffer]
-    paths: ['src/Downloader/ThrottledStream.cs', 'src/Downloader.Benchmark/**']
 permissions:
   contents: read
 jobs:
@@ -17,9 +14,11 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.baseline || '0ceb03e380b60c224c2a1b04865d5c7753786026' }}
+          ref: ${{ inputs.baseline }}
           path: baseline
           persist-credentials: false
       - uses: actions/setup-dotnet@v5

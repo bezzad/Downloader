@@ -17,7 +17,7 @@ code change it describes.
 
 ## Active
 
-- [~] Verify the 16 KiB default chosen from 540 measurements and fix pacing across one-second intervals.
+- [~] Confirm the full CI matrix and repeat the buffer comparison after the pacing adjustment.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,
@@ -26,6 +26,8 @@ code change it describes.
   issues are still open in their changes.
 
 ## Done (this session)
+
+- [x] **Read loop and buffer sizing** (PR #263, `bb3f556`, `6afc967`, `11b6b00`) — selected 16 KiB from 540 trials, fixed throttling, timeout reuse and write queue accounting. All 43 focused tests passed on Actions. See [measurements](openspec/changes/faster-read-loop/design.md).
 
 - [x] **Release v7.1.1** (2026-12-26, `3cf0340`) — write-only file handle for NFS (#261, PR #262), `OpenRead()` reopens a disposed read stream, `Resume()` always clears the pause.
 
