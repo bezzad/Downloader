@@ -16,4 +16,4 @@ jobs:
             10.0.x
             11.0.x
       - run: |
-          dotnet test src/Downloader.Test -c Release -f net10.0 -v q --nologo --filter FullyQualifiedName~DefaultReadSize --logger "console;verbosity=normal"
+          dotnet test src/Downloader.Test -c Release -f net10.0 -v q --nologo --filter "FullyQualifiedName~ReadLoopTest|FullyQualifiedName~ThrottledStreamTest|FullyQualifiedName~ChunkDownloaderOn|FullyQualifiedName~ConcurrentPacketBufferTest" --logger "console;verbosity=normal"

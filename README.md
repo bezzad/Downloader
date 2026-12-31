@@ -150,8 +150,8 @@ var downloadOpt = new DownloadConfiguration()
 var downloadOpt = new DownloadConfiguration()
 {
     // maximum network read (1 byte to 1 MiB), capped by the per-chunk speed limit
-    // the default value is 1024 bytes
-    BufferBlockSize = 10240, // 10KB
+    // reads can return less. Larger blocks can mean fewer progress events.
+    BufferBlockSize = 16 * 1024, // default 16 KiB
     // file parts to download, the default value is 1
     ChunkCount = 8,             
     // download speed limited to MaximumBytesPerSecond, 

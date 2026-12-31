@@ -17,7 +17,7 @@ code change it describes.
 
 ## Active
 
-- [~] Verify the 16 KiB default chosen from 540 paired measurements and fix pacing across one-second intervals.
+- [~] Verify the 16 KiB default chosen from 540 measurements and fix pacing across one-second intervals.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,

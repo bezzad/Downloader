@@ -150,7 +150,7 @@ new DownloadConfiguration {
     ParallelDownload = true,      // default false
     ParallelCount = 4,            // concurrent active chunks (default = ChunkCount)
     MaximumBytesPerSecond = 2*MB, // 0 = unlimited (default; getter then returns long.MaxValue)
-    BufferBlockSize = 1024,       // default 1024; read buffer per stream call (max 1MB)
+    BufferBlockSize = 16 * 1024,  // default 16 KiB, capped by MaximumSpeedPerChunk (max 1 MiB)
     BlockTimeout = 5000,          // default 5000 (min 100); ms timeout per ReadAsync call
     HttpClientTimeout = 100_000,  // ms per HttpClient request
     MaxTryAgainOnFailure = 5,     // default int.MaxValue (retry forever)

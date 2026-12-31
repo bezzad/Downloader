@@ -51,7 +51,7 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     } = 1;
 
     /// <summary>
-    /// Maximum bytes requested per network read, from 1 to 1,048,576 (default 1,024).
+    /// Maximum bytes requested per network read, from 1 to 1,048,576 (default 16,384).
     /// The getter is capped by <see cref="MaximumSpeedPerChunk"/>. Reads may return fewer bytes.
     /// Larger values can reduce progress event frequency and increase memory per queued block.
     /// </summary>
@@ -65,7 +65,7 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
                     "Buffer block size must be between 1 byte and 1024KB");
             SetShared(ref field, value);
         }
-    } = 1024;
+    } = 16 * 1024;
 
     /// <summary>
     /// Gets or sets a value indicating whether to check the disk available size for the download file before starting the download.

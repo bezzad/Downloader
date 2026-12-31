@@ -55,3 +55,34 @@ and range. The artifact has every sample.
 - Throughput, client CPU and managed allocations cover the measured download. Peak RSS includes
   process startup and warm-up. Chunk events count nonempty reads. CPU time has limited resolution
   on short transfers. The trials do not sample real users, internet routes or slow storage.
+
+## Decision
+
+[The first 540 trials](https://github.com/bezzad/Downloader/actions/runs/52980258983)
+compared `0ceb03e` with `7839428` on .NET 10. Median throughput in MiB/s on fast links follows.
+The number after each protocol is the chunk count. TLS uses HTTP/1.1 and H2 uses TLS.
+
+| KiB | HTTP 1 | HTTP 8 | TLS 1 | TLS 8 | H2 1 | H2 8 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 1 | 126.9 | 133.6 | 124.5 | 116.8 | 140.1 | 139.3 |
+| 1 | 140.3 | 144.3 | 141.4 | 125.4 | 143.6 | 144.4 |
+| 4 | 167.4 | 167.0 | 161.6 | 157.1 | 166.3 | 169.6 |
+| 8 | 178.9 | 176.5 | 180.8 | 158.5 | 170.1 | 179.9 |
+| **16** | 190.0 | 195.4 | 185.2 | 168.5 | 188.9 | 181.7 |
+| 32 | 199.2 | 205.2 | 186.4 | 171.7 | 176.9 | 180.9 |
+| 64 | 197.3 | 198.2 | 187.8 | 165.2 | 174.5 | 179.5 |
+| 128 | 204.4 | 198.8 | 187.7 | 182.3 | 172.3 | 183.9 |
+| 256 | 204.5 | 209.4 | 186.4 | 170.6 | 175.5 | 179.1 |
+| 1024 | 202.1 | 199.6 | 197.5 | 173.3 | 168.8 | 179.5 |
+
+16 KiB was the first size within 10% of the best median in each fast case. The one-chunk
+HTTPS runs at 16 KiB spanned 182–196 MiB/s, overlapping 32 KiB (185–196) and 64 KiB
+(187–195). Median client CPU time fell from 755 to 145 ms, allocated memory from 56 to
+3.3 MiB and peak RSS from 131 to 71 MiB. At eight chunks, HTTPS allocated 53 MiB at
+16 KiB, 49 at 32 KiB and 123 at 64 KiB. Large buffers can still help plain HTTP.
+
+With 16 KiB, mean nonempty reads on one chunk were 16,368 B for HTTP, 14,321 for HTTPS,
+16,380 for H2 and 1,036 for paced writes. At 64 KiB the first three means were 64,280,
+28,091 and 28,557 B. With the 4 MiB/s cap and a 64 KiB buffer, throughput rose from 1.67
+to 3.90 MiB/s. Paced transfers stayed near 0.86 MiB/s. Shaped single-chunk HTTPS was
+noisy (2.32–8.64 MiB/s at 32 KiB), so it cannot establish a typical internet speedup.

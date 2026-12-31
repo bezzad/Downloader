@@ -8,7 +8,7 @@ on:
         required: true
   push:
     branches: [perf/measure-read-buffer]
-    paths: ['src/Downloader.Benchmark/**', '.github/workflows/read-buffer.yml']
+    paths: ['src/Downloader/ThrottledStream.cs', 'src/Downloader.Benchmark/**']
 permissions:
   contents: read
 jobs:

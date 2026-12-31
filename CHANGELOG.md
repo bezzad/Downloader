@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- `BufferBlockSize` now defaults to 16 KiB instead of 1 KiB. Chunk progress and live streaming can deliver larger, less frequent blocks. Set it to 1024 for the previous read size.
 - Speed limits now count bytes actually read. Intentional bandwidth delays no longer trigger `BlockTimeout`.
 - The read loop reuses its timeout source and skips disabled debug messages. Reads respect `BufferBlockSize` even when the pool rents a larger array.
 - `MaximumMemoryBufferBytes` accounts for the full arrays in the write queue, so short reads can pause producers sooner.
