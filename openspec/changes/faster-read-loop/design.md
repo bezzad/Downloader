@@ -94,6 +94,45 @@ HTTP, 28,209 for HTTPS, 20,694 for H2 and 1,034 for paced writes. At a 4 MiB/s l
 a 64 KiB buffer throughput rose from 1.55 to 3.94 MiB/s. Paced transfers stayed near
 0.86 MiB/s. Shaped single-chunk HTTPS was noisy (2.33–8.94 MiB/s at 32 KiB).
 
+### Paired runs
+
+The eight-chunk medians above come from three trials and looked slower than the original at equal
+sizes. [Run C](https://github.com/bezzad/Downloader/actions/runs/53115055870) (`25b1deb`) repeated
+them with 30 shuffled pairs per case. The table gives the median ratio of new to original MiB/s with
+a bootstrap 95% interval. Above 1 is faster.
+
+| Link, chunks, MiB | 16 KiB | 32 KiB | 64 KiB |
+| --- | ---: | ---: | ---: |
+| HTTP, 8, 64 | 1.010 (0.968–1.111) | 1.031 (1.002–1.087) | 1.022 (0.872–1.161) |
+| HTTP, 8, 256 | 0.993 (0.969–1.013) | 1.017 (0.987–1.039) | 1.008 (0.986–1.026) |
+| HTTPS, 8, 64 | 0.974 (0.935–1.038) | 1.012 (0.936–1.071) | 0.994 (0.973–1.059) |
+| HTTPS, 8, 256 | 1.028 (1.010–1.058) | 1.008 (0.974–1.032) | 1.033 (0.990–1.092) |
+| H2, 8, 64 | 1.008 (1.001–1.018) | 1.001 (0.992–1.010) | 0.998 (0.984–1.007) |
+| H2, 8, 256 | 1.001 (0.996–1.014) | 1.001 (0.994–1.010) | 1.004 (0.999–1.014) |
+
+No interval lies below 1, so the earlier gap was noise. At equal sizes the new loop is not
+measurably faster either. The gain comes from the larger default. The 256 MiB intervals leave room
+for a loss of at most about 3%. The short 64 MiB HTTP and HTTPS runs are noisier, up to 13%.
+
+The same pairs compare 32 KiB with its neighbours on the new code (median ratio, 32 KiB / other).
+
+| Link, chunks, MiB | Speed vs 16 | CPU vs 16 | Allocated vs 16 | Speed vs 64 | CPU vs 64 | Allocated vs 64 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HTTP, 1, 64 | 1.05 | 0.77 | 0.89 | 0.97 | 1.29 | 1.35 |
+| HTTP, 8, 64 | 1.18 | 0.77 | 0.99 | 0.81 | 1.23 | 1.03 |
+| HTTP, 8, 256 | 1.18 | 0.69 | 0.81 | 0.89 | 1.39 | 1.36 |
+| HTTPS, 1, 64 | 0.99 | 0.83 | 0.96 | 1.00 | 1.00 | 0.78 |
+| HTTPS, 8, 64 | 1.21 | 0.79 | 0.91 | 1.18 | 0.87 | 0.49 |
+| HTTPS, 8, 256 | 1.05 | 0.81 | 0.92 | 1.05 | 0.76 | 0.46 |
+| H2, 1, 64 | 1.00 | 0.95 | 1.32 | 0.99 | 1.05 | 0.66 |
+| H2, 8, 64 | 1.01 | 0.91 | 1.39 | 1.00 | 1.03 | 0.78 |
+| H2, 8, 256 | 1.00 | 0.98 | 1.16 | 1.00 | 1.01 | 0.80 |
+
+Keep 32 KiB. It uses less CPU than 16 KiB everywhere and is 5–21% faster with eight HTTP or HTTPS
+chunks. 64 KiB is better only on plain HTTP. With eight HTTPS chunks it is slower and allocates twice
+as much. These are loopback links on shared runners. They say nothing about the share of real sites
+that benefit, because a slower network hides the difference.
+
 ## Small files and progress
 
 [Issue 95](https://github.com/bezzad/Downloader/issues/95) compared one request with 16 chunks for
@@ -108,3 +147,20 @@ shared HTTP client. Each file gets a new DownloadService and the same destinatio
 Compare the original 1 KiB and candidate 32 KiB defaults. Counts and bytes cover the batch.
 This includes file creation, metadata requests and flushing. Unit tests inspect the exact
 read slice and underlying pool bucket independently of elapsed time.
+
+[Run 53027772688](https://github.com/bezzad/Downloader/actions/runs/53027772688) took 0.720 and 0.721
+MiB/s for these batches, 143.6 and 143.8 ms CPU and 5.98 and 5.90 MB allocated. Tiny files neither
+gain nor lose.
+
+## Debug logging
+
+The same run compared three ways to skip debug messages. Medians of six trials.
+
+| Logger | Original check | Cached flag | Generated (`LoggerMessage`) |
+| --- | ---: | ---: | ---: |
+| None | 2.2 ns | 2.4 ns | 3.3 ns |
+| Debug off | 3.5 ns | 2.4 ns | 3.6 ns |
+| Debug on | 45.0 ns, 64 B | 44.0 ns, 64 B | 14.8 ns, 0 B |
+
+Seven paired HTTPS downloads showed no clear winner with debug off (713 and 701 MiB/s at 32 KiB,
+cached and generated). Keep the generated methods. They also follow a level changed at run time.

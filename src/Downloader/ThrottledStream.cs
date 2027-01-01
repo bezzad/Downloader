@@ -11,11 +11,15 @@ namespace Downloader;
 internal class ThrottledStream : Stream
 {
     public const long Infinite = long.MaxValue;
+    private const double IdleCreditMs = 50; // three coarse Windows timer ticks
+    private const double MaxCreditMs = 1000; // the computer can sleep during a delay
     private readonly Stream _baseStream;
     private long _bandwidthLimit;
     private readonly TimeProvider _clock;
     private readonly long _start;
     private double _nextDueMs;
+    private double _lastMs;
+    private double _creditMs = IdleCreditMs;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="T:ThrottledStream" /> class.
@@ -38,6 +42,8 @@ internal class ThrottledStream : Stream
         _clock = clock ?? TimeProvider.System;
         _start = _clock.GetTimestamp();
     }
+
+    private double NowMs => _clock.GetElapsedTime(_start).TotalMilliseconds;
 
     /// <summary>
     ///     Bandwidth Limit (in B/s)
@@ -136,20 +142,26 @@ internal class ThrottledStream : Stream
         base.Close();
     }
 
-    private Task Throttle(int transmissionVolume, double limit, CancellationToken cancellationToken = default)
+    private async Task Throttle(int transmissionVolume, double limit, CancellationToken cancellationToken = default)
     {
         if (limit == Infinite || transmissionVolume == 0)
-            return Task.CompletedTask;
+            return;
 
-        // Keep up to three coarse Windows ticks of oversleep. Clamp before adding this block
-        // so a long pause cannot pay for an entire large read on a slow connection.
-        const int maxCreditMs = 50;
-        double now = _clock.GetElapsedTime(_start).TotalMilliseconds;
-        _nextDueMs = Math.Max(now - maxCreditMs, _nextDueMs) + transmissionVolume * 1000d / limit;
+        // A late wake-up from our own delay is repaid, or a busy computer would stay below the limit.
+        // Any other gap (network, pause, storage) is idle time and must not pay for a burst.
+        // Clamp before adding this block, so idle time can't pay for an entire large read either.
+        double now = NowMs;
+        double credit = now - _lastMs > IdleCreditMs ? IdleCreditMs : _creditMs;
+        _nextDueMs = Math.Max(now - credit, _nextDueMs) + transmissionVolume * 1000d / limit;
         int delay = (int)(_nextDueMs - now);
-        return delay > 0
-            ? Task.Delay(TimeSpan.FromMilliseconds(delay), _clock, cancellationToken)
-            : Task.CompletedTask;
+        if (delay > 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(delay), _clock, cancellationToken).ConfigureAwait(false);
+            now = NowMs;
+        }
+
+        _lastMs = now;
+        _creditMs = Math.Clamp(now - _nextDueMs, IdleCreditMs, MaxCreditMs);
     }
 
     /// <inheritdoc />
