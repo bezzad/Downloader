@@ -13,12 +13,13 @@
 ## 3. Finish
 
 - [x] 3.1 README defaults and CHANGELOG.
-- [ ] 3.2 Build with 0 warnings; all tests green.
+- [x] 3.2 Build with 0 warnings; all tests green.
 
 ## 4. Review follow-up
 
-- [ ] 4.1 Record red and green Windows throughput at 10 and 20 MiB/s, idle and live cap changes.
-- [ ] 4.2 Cover partial, tiny, resumed, open-ended and live reads, including actual pool capacities.
-- [ ] 4.3 Check queue closure, ownership, cancellation and expired deadlines.
-- [ ] 4.4 Compare the current, cached and generated logging paths on Actions.
-- [ ] 4.5 Recheck the default and small transfers against the original library and report platform checks.
+- [x] 4.1 Record red and green Windows throughput at 10 and 20 MiB/s, idle and live cap changes.
+- [x] 4.2 Cover partial, tiny, resumed, open-ended and live reads, including actual pool capacities.
+- [x] 4.3 Check queue closure, ownership, cancellation and expired deadlines.
+- [x] 4.4 Compare the current, cached and generated logging paths on Actions.
+- [x] 4.5 Recheck the default and small transfers against the original library and report platform checks.
+- [x] 4.6 Repay late wake-ups under load without a burst after idle or pause (red, then green).

@@ -9,16 +9,13 @@ code change it describes.
 
 ---
 
-- **Last updated:** 2026-12-31
+- **Last updated:** 2027-01-01
 - **Branch:** perf/measure-read-buffer
-- **Now working on:** faster-read-loop (M2, M14 and queue memory)
+- **Now working on:** PR #263 waits for review and merge
 
 ---
 
 ## Active
-
-- [~] PR #263 follow-up. Verify pacing, sizing, logging and queue changes after the Windows regression run.
-- [ ] Verify generated logging, compare final buffer sizes and record platform results.
 
 - [~] **7.0.1 review (34 issues).** 8 OpenSpec changes in `openspec/changes/` cover all of them
   (`always-end-and-report`, `safe-download-setup`, `safe-download-files`, `writer-queue-accounting`,
@@ -27,6 +24,8 @@ code change it describes.
   issues are still open in their changes.
 
 ## Done (this session)
+
+- [x] **PR #263: speed limit on a busy computer, and final measurements** (`c46bb4c`). Late wake-ups are repaid, so the limit holds under load. The eight-chunk slowdown was noise (30 pairs per case). 32 KiB stays the default. See [measurements](openspec/changes/faster-read-loop/design.md).
 
 - [x] **Reproduce PR #263 regressions** (`e7afd2f`). [Windows](https://github.com/bezzad/Downloader/actions/runs/53027155871) reached 47% and 26% of 10 and 20 MiB/s with 32 KiB reads. Short reads, late EOF, pause and queue shutdown also failed.
 

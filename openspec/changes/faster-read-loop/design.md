@@ -113,6 +113,8 @@ a bootstrap 95% interval. Above 1 is faster.
 No interval lies below 1, so the earlier gap was noise. At equal sizes the new loop is not
 measurably faster either. The gain comes from the larger default. The 256 MiB intervals leave room
 for a loss of at most about 3%. The short 64 MiB HTTP and HTTPS runs are noisier, up to 13%.
+[Run D](https://github.com/bezzad/Downloader/actions/runs/53117175095) repeated all of this on the
+final library code (`c46bb4c`). The eight-chunk ratios were 0.994–1.047, again with no interval below 1.
 
 The same pairs compare 32 KiB with its neighbours on the new code (median ratio, 32 KiB / other).
 
@@ -128,8 +130,8 @@ The same pairs compare 32 KiB with its neighbours on the new code (median ratio,
 | H2, 8, 64 | 1.01 | 0.91 | 1.39 | 1.00 | 1.03 | 0.78 |
 | H2, 8, 256 | 1.00 | 0.98 | 1.16 | 1.00 | 1.01 | 0.80 |
 
-Keep 32 KiB. It uses less CPU than 16 KiB everywhere and is 5–21% faster with eight HTTP or HTTPS
-chunks. 64 KiB is better only on plain HTTP. With eight HTTPS chunks it is slower and allocates twice
+Keep 32 KiB. In run C it used less CPU than 16 KiB in every case and was 5–21% faster with eight HTTP or HTTPS
+chunks. 64 KiB was better only on plain HTTP. With eight HTTPS chunks it was slower and allocated twice
 as much. These are loopback links on shared runners. They say nothing about the share of real sites
 that benefit, because a slower network hides the difference.
 
@@ -152,9 +154,39 @@ read slice and underlying pool bucket independently of elapsed time.
 MiB/s for these batches, 143.6 and 143.8 ms CPU and 5.98 and 5.90 MB allocated. Tiny files neither
 gain nor lose.
 
+## Speed limit on a busy computer
+
+The first version forgave every gap above 50 ms, also when the limiter's own delay ended late. That
+time was lost for good. `SustainsLimitAcrossTimerTicks` then reached 73% and 80% of the limit on
+AppVeyor and 36% on macOS, where the runner stopped for 1.1 s. The original repays up to one second.
+
+Separate the two kinds of gap. Repay a late wake-up from our own delay, up to one second, because the
+computer can sleep during it. Time outside that delay (network, pause, storage) keeps at most 50 ms,
+and a longer gap also ends what was left to repay. `ThrottleCatchUpTest` checks this with its own
+clock. Late wake-ups of 100 and 400 ms gave 51% and 13% of the limit
+[before](https://github.com/bezzad/Downloader/actions/runs/53116823449) and at least 99%
+[after](https://github.com/bezzad/Downloader/actions/runs/53117175095).
+
+The `pacing` probe reads from memory at 10 MiB/s for two seconds, 15 pairs per case. The cells give
+the median share of the limit with 1 KiB / 32 KiB reads. The first version is from run C.
+
+| Load | Original | First version | Now |
+| --- | ---: | ---: | ---: |
+| Linux, idle | 100% / 100% | 100% / 100% | 100% / 100% |
+| Linux, all cores busy | 100% / 100% | 100% / 100% | 100% / 100% |
+| Linux, thread pool full | 95% / 91% | 49% / 51% | 99% / 95% |
+| Linux, process stopped for 150 ms at a time | 100% / 100% | 79% / 80% | 100% / 100% |
+| Windows, idle | 98% / 99% | 100% / 100% | 99% / 99% |
+| Windows, all cores busy | 93% / 95% | 64% / 66% | 97% / 98% |
+| Windows, thread pool full | 96% / 95% | 81% / 83% | 98% / 98% |
+
+Repaying means a short burst after a stall. In the busiest 500 ms window, 150 ms stops reached 130% of
+the limit and a busy Windows runner 179%, both as in the original (131% and 181%). No median average
+passed the limit. A stall during the read itself looks like a slow network and is not repaid.
+
 ## Debug logging
 
-The same run compared three ways to skip debug messages. Medians of six trials.
+[Run 53027772688](https://github.com/bezzad/Downloader/actions/runs/53027772688) also compared three ways to skip debug messages. Medians of six trials.
 
 | Logger | Original check | Cached flag | Generated (`LoggerMessage`) |
 | --- | ---: | ---: | ---: |

@@ -11,12 +11,6 @@ using System.Security.Cryptography.X509Certificates;
 const int MiB = 1024 * 1024;
 int FastSize = MiB * int.Parse(Environment.GetEnvironmentVariable("FAST_MIB") ?? "64");
 
-if (args[0] == "logging")
-{
-    Logging.Measure();
-    return;
-}
-
 if (args[0] == "pacing")
 {
     await Pacing.Measure(args[1], int.Parse(args[2]));
@@ -62,7 +56,6 @@ int bytes = scenario switch {
     _ => FastSize
 };
 int repetitions = scenario == "tiny" ? 100 : 1;
-ILogger logger = Logging.GetLogger(args.Length > 3 ? args[3] : "none");
 string host = scenario == "http" ? "http://127.0.0.1:5080" : "https://127.0.0.1:5443";
 string path = Path.GetTempFileName();
 using X509Certificate2 pinned = X509Certificate2.CreateFromPem(File.ReadAllText("localhost.crt"));
@@ -109,8 +102,6 @@ async Task<long> Fetch(string route, int size, int block, int limit)
         MaxTryAgainOnFailure = 0
     };
     await using DownloadService service = new(config);
-    if (logger != null)
-        service.AddLogger(logger);
     long count = 0;
     int actualChunks = 0;
     service.ChunkDownloadProgressChanged += (_, _) => {

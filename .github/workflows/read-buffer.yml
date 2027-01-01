@@ -1,7 +1,5 @@
 name: Measure download buffers
 on:
-  push:
-    branches: [perf/measure-read-buffer]
   workflow_dispatch:
     inputs:
       baseline:
@@ -11,25 +9,7 @@ on:
 permissions:
   contents: read
 jobs:
-  regressions:
-    if: github.event_name == 'push'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
-      - name: Run all read-loop cases even if one fails
-        shell: bash
-        run: |
-          sed -i 's/"stopOnFail": true/"stopOnFail": false/' src/Downloader.Test/xunit.runner.json
-          dotnet test src/Downloader.Test -c Release -f net10.0 -v q --nologo --filter "FullyQualifiedName~ReadLoop|FullyQualifiedName~Throttle|FullyQualifiedName~ChunkDownloaderOn|FullyQualifiedName~ConcurrentPacketBufferTest|FullyQualifiedName~ConcurrentStreamFlushTest|FullyQualifiedName~ChunkBufferOwnershipTest|FullyQualifiedName~Issue247Test" --logger "console;verbosity=detailed"
   compare:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -38,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.baseline || '0ceb03e380b60c224c2a1b04865d5c7753786026' }}
+          ref: ${{ inputs.baseline }}
           path: baseline
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
@@ -52,15 +32,6 @@ jobs:
           cp src/Downloader.Benchmark/{*.cs,*.csproj} baseline/src/Downloader.Benchmark/
           dotnet build baseline/src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/base" -v q --nologo
           dotnet build src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/candidate" -v q --nologo
-      - name: Compare logging calls and build the cached-flag variant
-        if: contains(github.event.head_commit.message, '[logbench]')
-        run: |
-          DOTNET_TieredCompilation=0 dotnet "$RUNNER_TEMP/candidate/Downloader.Benchmark.dll" logging | tee "$RUNNER_TEMP/calls.csv"
-          mkdir cached
-          git archive HEAD | tar -x -C cached
-          cd cached
-          python3 src/Downloader.Benchmark/cached_logging.py
-          dotnet build src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/cached" -v q --nologo
       - name: Compare paired downloads
         working-directory: ${{ runner.temp }}
         run: |
@@ -70,21 +41,14 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl --retry 5 --retry-connrefused --fail -o /dev/null http://127.0.0.1:5080/http/file/1
-          if test -d cached; then
-            python3 "$GITHUB_WORKSPACE/src/Downloader.Benchmark/compare_logging.py"
-          fi
           python3 "$GITHUB_WORKSPACE/src/Downloader.Benchmark/measure.py"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: buffer-runs
-          path: |
-            ${{ runner.temp }}/runs.csv
-            ${{ runner.temp }}/calls.csv
-            ${{ runner.temp }}/logging.csv
+          path: ${{ runner.temp }}/runs.csv
 
   paired:
-    if: contains(github.event.head_commit.message, '[paired]')
     strategy:
       fail-fast: false
       matrix:
@@ -118,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: 0ceb03e380b60c224c2a1b04865d5c7753786026
+          ref: ${{ inputs.baseline }}
           path: baseline
           persist-credentials: false
       - uses: actions/setup-dotnet@v5

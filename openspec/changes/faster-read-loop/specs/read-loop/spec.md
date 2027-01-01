@@ -16,8 +16,17 @@ when debug logging is off.
 - **THEN** no new cancel source is made per read
 
 ### Requirement: Limit accuracy across timer ticks
-A limited read SHALL account for actual bytes across scheduler delays. Idle time SHALL NOT
-accumulate unbounded credit. A new cap SHALL apply to the next read.
+A limited read SHALL account for actual bytes across scheduler delays. A late wake-up from the
+limiter's own delay SHALL be repaid, up to one second. Any other gap of more than 50 ms SHALL leave
+at most 50 ms of credit. A new cap SHALL apply to the next read.
+
+#### Scenario: Busy computer
+- **WHEN** every limiter delay ends 400 ms too late
+- **THEN** the average speed stays at the limit and never passes it
+
+#### Scenario: Pause after a late wake-up
+- **WHEN** the download pauses for ten seconds after a late wake-up
+- **THEN** it resumes with at most 50 ms of credit
 
 #### Scenario: In-flight reduction
 - **WHEN** a caller lowers the cap to 1 KiB/s while a 32 KiB read is in flight
