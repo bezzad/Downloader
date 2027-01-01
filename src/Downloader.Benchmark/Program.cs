@@ -9,11 +9,17 @@ using System.Net;
 using System.Security.Cryptography.X509Certificates;
 
 const int MiB = 1024 * 1024;
-const int FastSize = 64 * MiB;
+int FastSize = MiB * int.Parse(Environment.GetEnvironmentVariable("FAST_MIB") ?? "64");
 
 if (args[0] == "logging")
 {
     Logging.Measure();
+    return;
+}
+
+if (args[0] == "pacing")
+{
+    await Pacing.Measure(args[1], int.Parse(args[2]));
     return;
 }
 
