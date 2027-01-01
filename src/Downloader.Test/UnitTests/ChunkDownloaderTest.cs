@@ -112,24 +112,18 @@ public abstract class ChunkDownloaderTest(ITestOutputHelper output) : BaseTestCl
     public async Task ReadStreamTimeoutExceptionTest()
     {
         // arrange
-        CancellationTokenSource cts = new();
-        byte[] randomlyBytes = DummyData.GenerateRandomBytes(Size);
-        Chunk chunk = new(0, Size - 1) { Timeout = 0 };
-        ChunkDownloader chunkDownloader = new(chunk, Configuration, Storage, new SocketClient(Configuration));
-        using MemoryStream memoryStream = new(randomlyBytes);
-        ThrottledStream slowStream = new(memoryStream, Configuration.BufferBlockSize);
+        // A slow network read times out. A local speed-limit delay no longer does.
+        Chunk chunk = new(0, Size - 1) { Timeout = 100 };
+        using ChunkDownloader downloader = new(chunk, Configuration, Storage, null);
+        Moq.Mock<Stream> stalled = new();
+        stalled.Setup(stream => stream.ReadAsync(Moq.It.IsAny<Memory<byte>>(), Moq.It.IsAny<CancellationToken>()))
+            .Returns(async (Memory<byte> _, CancellationToken token) => {
+                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                return 0;
+            });
 
-        // act
-        async Task CallReadStream()
-        {
-            await chunkDownloader
-                .ReadStream(slowStream, new PauseTokenSource().Token, cts.Token);
-        }
-
-        // assert
-        await Assert.ThrowsAnyAsync<TaskCanceledException>(CallReadStream);
-
-        await slowStream.DisposeAsync();
+        await Assert.ThrowsAnyAsync<TaskCanceledException>(() =>
+            downloader.ReadStream(stalled.Object, new PauseTokenSource().Token, CancellationToken.None));
     }
 
     [Fact]

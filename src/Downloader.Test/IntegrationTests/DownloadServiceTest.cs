@@ -539,12 +539,14 @@ public class DownloadServiceTest : DownloadService
         Assert.Null(Package.Chunks);
     }
 
+    // A block must advance progress by less than 10% so the 50–60% trigger cannot be skipped.
+    private string GetMultiBlockUrl() => DummyFileHelper.GetFileWithNameUrl("multi-block.test", 16L * Options.BufferBlockSize);
+
     [Fact]
     public async Task TestPackageStatusAfterCompletionWithSuccess()
     {
         // arrange
-        string url = DummyFileHelper.GetFileWithNameUrl(DummyFileHelper.SampleFile16KbName,
-            DummyFileHelper.FileSize16Kb);
+        string url = GetMultiBlockUrl();
         DownloadStatus createdStatus = DownloadStatus.None;
         DownloadStatus runningStatus = DownloadStatus.None;
         DownloadStatus pausedStatus = DownloadStatus.None;
@@ -660,8 +662,7 @@ public class DownloadServiceTest : DownloadService
     public async Task TestPackageStatusAfterCancellation()
     {
         // arrange
-        string url =
-            DummyFileHelper.GetFileWithNameUrl(DummyFileHelper.SampleFile16KbName, DummyFileHelper.FileSize16Kb);
+        string url = GetMultiBlockUrl();
         DownloadStatus createdStatus = DownloadStatus.None;
         DownloadStatus runningStatus = DownloadStatus.None;
         DownloadStatus cancelledStatus = DownloadStatus.None;
@@ -701,8 +702,7 @@ public class DownloadServiceTest : DownloadService
         // arrange
         bool checkProgress = false;
         double secondStartProgressPercent = -1d;
-        string url =
-            DummyFileHelper.GetFileWithNameUrl(DummyFileHelper.SampleFile16KbName, DummyFileHelper.FileSize16Kb);
+        string url = GetMultiBlockUrl();
         TaskCompletionSource<bool> tcs = new();
         DownloadFileCompleted += (_, _) => _ = Package.Status;
 
@@ -725,7 +725,7 @@ public class DownloadServiceTest : DownloadService
             }
         };
         await DownloadFileTaskAsync(url);
-        await tcs.Task;
+        await tcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         // assert
         Assert.True(Package.IsSaveComplete);
@@ -739,8 +739,7 @@ public class DownloadServiceTest : DownloadService
     {
         // arrange
         DownloadStatus completedState = DownloadStatus.None;
-        string url =
-            DummyFileHelper.GetFileWithNameUrl(DummyFileHelper.SampleFile16KbName, DummyFileHelper.FileSize16Kb);
+        string url = GetMultiBlockUrl();
         DownloadFileCompleted += (_, _) => completedState = Package.Status;
 
         // act
@@ -762,8 +761,7 @@ public class DownloadServiceTest : DownloadService
     {
         // arrange
         DownloadStatus completedState = DownloadStatus.None;
-        string url =
-            DummyFileHelper.GetFileWithNameUrl(DummyFileHelper.SampleFile16KbName, DummyFileHelper.FileSize16Kb);
+        string url = GetMultiBlockUrl();
         DownloadFileCompleted += (_, _) => completedState = Package.Status;
 
         // act

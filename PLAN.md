@@ -9,9 +9,9 @@ code change it describes.
 
 ---
 
-- **Last updated:** 2026-12-26
-- **Branch:** develop
-- **Now working on:** nothing active; v7.1.1 is released
+- **Last updated:** 2027-01-02
+- **Branch:** perf/measure-read-buffer
+- **Now working on:** PR #263 waits for review and merge
 
 ---
 
@@ -24,6 +24,16 @@ code change it describes.
   issues are still open in their changes.
 
 ## Done (this session)
+
+- [x] **Speed limit test failed when AppVeyor stopped for a second** (PR #263). The test ended inside the stop, so the limiter had no time left to repay it. It now leaves out an unfinished last step. With deliberate 0.9 s stops it failed 0 of 180 times (old test: 48) and still failed 79 of 180 with the first limiter. See [the experiment](https://github.com/bezzad/Downloader/actions/runs/53199937269).
+
+- [x] **Write queue test hung on AppVeyor** (PR #263). The test could wait for a fourth packet that never comes. On Windows its old loop hung 8 times in 26 million runs, with the original library too, and always with an empty queue. Taking exactly three packets hung 0 times in 28 million. See [the experiment](https://github.com/bezzad/Downloader/actions/runs/53196483939).
+
+- [x] **PR #263: speed limit on a busy computer, and final measurements** (`c46bb4c`). Late wake-ups are repaid, so the limit holds under load. The eight-chunk slowdown was noise (30 pairs per case). 32 KiB stays the default. See [measurements](openspec/changes/faster-read-loop/design.md).
+
+- [x] **Reproduce PR #263 regressions** (`e7afd2f`). [Windows](https://github.com/bezzad/Downloader/actions/runs/53027155871) reached 47% and 26% of 10 and 20 MiB/s with 32 KiB reads. Short reads, late EOF, pause and queue shutdown also failed.
+
+- [x] **Read loop and buffer sizing** (PR #263, `bb3f556`, `6afc967`, `11b6b00`) — selected 32 KiB from 1,080 trials, fixed throttling, timeout reuse and write queue accounting. All 43 focused tests passed before adjusting the default from 16 to 32 KiB. See [measurements](openspec/changes/faster-read-loop/design.md).
 
 - [x] **Release v7.1.1** (2026-12-26, `3cf0340`) — write-only file handle for NFS (#261, PR #262), `OpenRead()` reopens a disposed read stream, `Resume()` always clears the pause.
 

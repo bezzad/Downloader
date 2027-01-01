@@ -1,0 +1,116 @@
+name: Measure download buffers
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Library revision for comparison
+        default: 0ceb03e380b60c224c2a1b04865d5c7753786026
+        required: true
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.baseline }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build identical clients with each library
+        run: |
+          mkdir -p baseline/src/Downloader.Benchmark
+          cp src/Downloader.Benchmark/{*.cs,*.csproj} baseline/src/Downloader.Benchmark/
+          dotnet build baseline/src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/base" -v q --nologo
+          dotnet build src/Downloader.Benchmark -c Release -o "$RUNNER_TEMP/candidate" -v q --nologo
+      - name: Compare paired downloads
+        working-directory: ${{ runner.temp }}
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+            -addext 'subjectAltName=IP:127.0.0.1' -keyout localhost.key -out localhost.crt
+          dotnet candidate/Downloader.Benchmark.dll serve &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused --fail -o /dev/null http://127.0.0.1:5080/http/file/1
+          python3 "$GITHUB_WORKSPACE/src/Downloader.Benchmark/measure.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: buffer-runs
+          path: ${{ runner.temp }}/runs.csv
+
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        run:
+          - download http 1 64
+          - download http 8 64
+          - download https 1 64
+          - download https 8 64
+          - download h2 1 64
+          - download h2 8 64
+          - download http 8 256
+          - download https 8 256
+          - download h2 8 256
+          - pacing idle
+          - pacing cpu
+          - pacing pool
+          - pacing freeze
+        include:
+          - { os: windows-latest, run: pacing idle }
+          - { os: windows-latest, run: pacing cpu }
+          - { os: windows-latest, run: pacing pool }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.baseline }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build identical clients with each library
+        run: |
+          mkdir -p baseline/src/Downloader.Benchmark
+          cp src/Downloader.Benchmark/{*.cs,*.csproj} baseline/src/Downloader.Benchmark/
+          dotnet build baseline/src/Downloader.Benchmark -c Release -o base -v q --nologo
+          dotnet build src/Downloader.Benchmark -c Release -o candidate -v q --nologo
+      - name: Run pairs
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          read -r kind link chunks mib <<< "$RUN"
+          if test "$kind" = download; then
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+              -addext 'subjectAltName=IP:127.0.0.1' -keyout localhost.key -out localhost.crt
+            FAST_MIB=$mib dotnet candidate/Downloader.Benchmark.dll serve &
+            trap 'kill $!' EXIT
+            curl --retry 5 --retry-connrefused --fail -o /dev/null http://127.0.0.1:5080/http/file/1
+          fi
+          python src/Downloader.Benchmark/paired.py $RUN
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-${{ matrix.os }}-${{ strategy.job-index }}
+          path: paired.csv

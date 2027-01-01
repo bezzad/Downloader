@@ -149,9 +149,9 @@ var downloadOpt = new DownloadConfiguration()
 ```csharp
 var downloadOpt = new DownloadConfiguration()
 {
-    // size of each read from the network (1 byte to 1MB),
-    // the default value is 1024 bytes
-    BufferBlockSize = 10240, // 10KB
+    // maximum network read (1 byte to 1 MiB), capped by the per-chunk speed limit
+    // reads can return less. Larger blocks can mean fewer progress events.
+    BufferBlockSize = 32 * 1024, // default 32 KiB
     // file parts to download, the default value is 1
     ChunkCount = 8,             
     // download speed limited to MaximumBytesPerSecond, 
@@ -160,7 +160,7 @@ var downloadOpt = new DownloadConfiguration()
     // the maximum number of retries for each chunk,
     // the default value is int.MaxValue (retry forever)
     MaxTryAgainOnFailure = 5,    
-    // release memory buffer after each MaximumMemoryBufferBytes 
+    // pause producers at this many queued buffer bytes (0 = unlimited)
     MaximumMemoryBufferBytes = 1024 * 1024 * 50, // 50MB
     // download parts of the file in parallel or not. 
     // The default value is false
@@ -258,7 +258,7 @@ var downloadOpt = new DownloadConfiguration
     MaxTryAgainOnFailure = 5,       
     // survive crashes/network drops with zero extra code
     EnableAutoResumeDownload = true,
-    // cap RAM used for buffering (50MB)
+    // pause when the write queue holds 50 MiB of buffers
     MaximumMemoryBufferBytes = 50 * 1024 * 1024, 
     // fail early if there isn't enough disk space
     CheckDiskSizeBeforeDownload = true, 

@@ -87,7 +87,10 @@ DownloadFileTaskAsync(url, path)
 `ChunkDownloader` rents buffers from `ArrayPool<byte>.Shared`, wraps them in `Packet`s (buffer +
 position) and pushes to `ConcurrentPacketBuffer`. A single `LongRunning` `Watcher` task in
 `ConcurrentStream` dequeues packets, writes them to the underlying stream in order, and returns the
-buffers. `MaximumMemoryBufferBytes` bounds the queue (back-pressure).
+buffers. `MaximumMemoryBufferBytes` pauses producers based on queued array capacity and live copies.
+In-flight blocks can exceed the threshold. `ChunkDownloader` reuses a linked timeout source for each
+attempt. `ThrottledStream` stops the read timer before pacing the returned bytes with user cancellation.
+See [read buffer measurements](../openspec/changes/faster-read-loop/design.md).
 
 ### Auto-resume (`.download` files)
 
@@ -147,7 +150,7 @@ new DownloadConfiguration {
     ParallelDownload = true,      // default false
     ParallelCount = 4,            // concurrent active chunks (default = ChunkCount)
     MaximumBytesPerSecond = 2*MB, // 0 = unlimited (default; getter then returns long.MaxValue)
-    BufferBlockSize = 1024,       // default 1024; read buffer per stream call (max 1MB)
+    BufferBlockSize = 32 * 1024,  // default 32 KiB, capped by MaximumSpeedPerChunk (max 1 MiB)
     BlockTimeout = 5000,          // default 5000 (min 100); ms timeout per ReadAsync call
     HttpClientTimeout = 100_000,  // ms per HttpClient request
     MaxTryAgainOnFailure = 5,     // default int.MaxValue (retry forever)

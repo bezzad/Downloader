@@ -13,6 +13,7 @@ internal class Packet : IDisposable, ISizeableObject
     /// </summary>
     public Memory<byte> Data => rentedData.AsMemory(0, Length);
     public int Length { get; }
+    public long RetainedBytes => (rentedData?.LongLength ?? 0) + LiveData.Length;
     public long Position { get; }
     public long EndOffset { get; }
     public bool IsRented { get; }

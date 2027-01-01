@@ -50,20 +50,37 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
         internal set => SetShared(ref field, value);
     } = 1;
 
+    private int _bufferBlockSize = 32 * 1024;
+
     /// <summary>
-    /// Gets or sets the stream buffer size which is used for the size of blocks.
+    /// Maximum bytes requested per network read, from 1 to 1,048,576 (default 32,768).
+    /// The per-chunk speed limit caps the request, with a minimum of one byte. Reads can return fewer bytes.
+    /// Larger values can reduce progress event frequency and increase memory per queued block.
     /// </summary>
     public int BufferBlockSize
     {
-        get => (int)Math.Min(MaximumSpeedPerChunk, Volatile.Read(ref field));
+        get => GetReadSettings().Size;
         set
         {
             if (value is < 1 or > 1048576) // 1MB = 1024 * 1024 bytes
                 throw new ArgumentOutOfRangeException(nameof(BufferBlockSize),
                     "Buffer block size must be between 1 byte and 1024KB");
-            SetShared(ref field, value);
+            SetShared(ref _bufferBlockSize, value);
         }
-    } = 1024;
+    }
+
+    // Use the same cap for sizing and pacing even if the caller changes it during a read.
+    internal (int Size, double Limit) GetReadSettings()
+    {
+        long limit = MaximumBytesPerSecond;
+        int size = Volatile.Read(ref _bufferBlockSize);
+        if (limit == ThrottledStream.Infinite)
+            return (size, limit);
+
+        // A fractional share still has to read one byte, then pay for it at the real rate.
+        double share = (double)limit / SpeedDivisor;
+        return ((int)Math.Clamp(share, 1, size), share);
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether to check the disk available size for the download file before starting the download.
@@ -109,8 +126,9 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     /// Gets the maximum bytes per second that can be transferred through the base stream at each chunk downloader.
     /// This property is read-only.
     /// </summary>
-    public long MaximumSpeedPerChunk => MaximumBytesPerSecond /
-                                        Math.Max(Math.Min(Math.Min(ChunkCount, ParallelCount), ActiveChunks), 1);
+    public long MaximumSpeedPerChunk => MaximumBytesPerSecond / SpeedDivisor;
+
+    private int SpeedDivisor => Math.Max(Math.Min(Math.Min(ChunkCount, ParallelCount), ActiveChunks), 1);
 
     /// <summary>
     /// Gets or sets the maximum number of times to try again to download each chunk on failure.
@@ -181,9 +199,8 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     public RequestConfiguration RequestConfiguration { get; set; } = new(); // default requests configuration
 
     /// <summary>
-    /// Gets or sets the read timeout, in milliseconds, for a single stream block (one
-    /// <see cref="BufferBlockSize"/>-sized read). This is a per-read deadline, not a connection
-    /// timeout: it only fires when an individual block read stalls for longer than this. The default
+    /// Timeout in milliseconds for one network read. Pauses, storage waits and intentional
+    /// bandwidth delays are excluded. The default
     /// is deliberately generous (5 s) because throttled/bursty servers (e.g. video CDNs) routinely
     /// pause more than a second between bursts on a perfectly healthy connection; a too-small value
     /// turns those normal pauses into spurious "timeout" failures.
@@ -248,9 +265,9 @@ public class DownloadConfiguration : ICloneable, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Gets or sets the maximum amount of memory, in bytes, that the Downloader library is allowed
-    /// to allocate for buffering downloaded content. Once this limit is reached, the library will
-    /// stop downloading and start writing the buffered data to a file stream before continuing.
+    /// Pauses producers when the write queue reaches this many bytes of buffer capacity,
+    /// including unused space in rented arrays and live data copies. Concurrent operations can
+    /// exceed this threshold. It excludes in-flight buffers, pool caches and the destination.
     /// The default value is 0, which indicates unlimited buffering.
     /// 
     /// This setting is particularly useful when:

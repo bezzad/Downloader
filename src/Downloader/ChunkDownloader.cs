@@ -1,6 +1,7 @@
 ﻿using Downloader.Exceptions;
 using Downloader.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Buffers;
 using System.Net;
 using System.ComponentModel;
@@ -8,7 +9,7 @@ using System.Net.Http.Headers;
 
 namespace Downloader;
 
-internal class ChunkDownloader : IDisposable
+internal partial class ChunkDownloader : IDisposable
 {
     private readonly ILogger _logger;
     private readonly Func<Chunk, bool> _chunkProgressed;
@@ -21,7 +22,6 @@ internal class ChunkDownloader : IDisposable
     private readonly int _timeoutIncrement;
     private const int MaxBackoffMs = 10_000; // upper bound for a single retry delay
     private const int MaxReadTimeoutMs = 60_000; // upper bound for the read timeout after retries
-    private ThrottledStream _sourceStream;
     private readonly ConcurrentStream _storage;
     private readonly SocketClient _client;
     private readonly PauseToken _streamRoom;
@@ -38,7 +38,7 @@ internal class ChunkDownloader : IDisposable
         _plan = plan ?? DownloadPlan.From(config);
         _storage = storage;
         _client = client;
-        _logger = logger;
+        _logger = logger ?? NullLogger.Instance;
         _chunkProgressed = chunkProgressed;
         _timeoutIncrement = Math.Max(1000, config.BlockTimeout);
         _configuration.PropertyChanged += ConfigurationPropertyChanged;
@@ -52,15 +52,8 @@ internal class ChunkDownloader : IDisposable
         _configuration.PropertyChanged -= ConfigurationPropertyChanged;
     }
 
-    private void ConfigurationPropertyChanged(object sender, PropertyChangedEventArgs e)
-    {
-        _logger?.LogDebug($"Changed configuration {e.PropertyName} property");
-        if (e.PropertyName is nameof(_configuration.MaximumBytesPerSecond) or nameof(_configuration.ActiveChunks) &&
-            _sourceStream?.CanRead == true)
-        {
-            _sourceStream.BandwidthLimit = _configuration.MaximumSpeedPerChunk;
-        }
-    }
+    private void ConfigurationPropertyChanged(object sender, PropertyChangedEventArgs e) =>
+        LogConfiguration(_logger, e.PropertyName);
 
     public async ValueTask<Chunk> Download(Request downloadRequest, PauseToken pause, CancellationToken cancelToken)
     {
@@ -69,7 +62,7 @@ internal class ChunkDownloader : IDisposable
         {
             try
             {
-                _logger?.LogDebug("Starting download the chunk {ChunkId}.", Chunk.Id);
+                LogStarting(_logger, Chunk.Id);
                 await DownloadChunk(downloadRequest, pause, cancelToken).ConfigureAwait(false);
 
                 // issue #231: the server may end the response stream before the whole chunk has been
@@ -89,7 +82,7 @@ internal class ChunkDownloader : IDisposable
                                           (error.IsMomentumError() || error is IncompleteDownloadException) &&
                                           Chunk.CanTryAgainOnFailure())
             {
-                _logger?.LogError(error, "Error on download chunk {ChunkId}. Retry ...", Chunk.Id);
+                _logger.LogError(error, "Error on download chunk {ChunkId}. Retry ...", Chunk.Id);
                 if (!await _client.IsSupportDownloadInRange(downloadRequest, cancelToken).ConfigureAwait(false))
                     throw;
 
@@ -98,7 +91,7 @@ internal class ChunkDownloader : IDisposable
             catch (Exception error)
             {
                 // Can't handle this exception
-                _logger?.LogError(error, "Fatal error on download chunk {ChunkId}.", Chunk.Id);
+                _logger.LogError(error, "Fatal error on download chunk {ChunkId}.", Chunk.Id);
                 throw;
             }
         }
@@ -118,8 +111,7 @@ internal class ChunkDownloader : IDisposable
         // fixed delay just recreates the burst. Spreading retries over an exponentially
         // growing, randomized window lets the herd disperse so the chunks get through.
         TimeSpan delay = GetBackoffDelay();
-        _logger?.LogDebug("Backing off {DelayMs}ms before retry #{Attempt} of chunk {ChunkId}",
-            delay.TotalMilliseconds, Chunk.FailureCount, Chunk.Id);
+        LogRetry(_logger, delay.TotalMilliseconds, Chunk.FailureCount, Chunk.Id);
         await Task.Delay(delay, cancelToken).ConfigureAwait(false);
 
         // A longer read timeout to reduce stress and conflicts, but never above the cap
@@ -151,22 +143,20 @@ internal class ChunkDownloader : IDisposable
             Chunk.IsDownloadCompleted())
             return;
 
-        _logger?.LogDebug($"DownloadChunk of the chunk {Chunk.Id}");
+        LogChunk(_logger, Chunk.Id);
         HttpRequestMessage requestMsg = request.GetRequest();
         SetRequestRange(requestMsg);
         using HttpResponseMessage responseMsg =
             await _client.SendRequestAsync(requestMsg, cancelToken).ConfigureAwait(false);
 
-        _logger?.LogDebug("Downloading the chunk {ChunkId} with response status code: {ResponseMsgStatusCode}", Chunk.Id, responseMsg.StatusCode);
+        LogResponse(_logger, Chunk.Id, responseMsg.StatusCode);
         if (requestMsg.Headers.Range?.Ranges.FirstOrDefault()?.From is long from)
             EnsureRangeAnswer(responseMsg, from);
 
         await using Stream responseStream =
             await responseMsg.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
 
-        _sourceStream = new ThrottledStream(responseStream, _configuration.MaximumSpeedPerChunk);
-        await ReadStream(_sourceStream, pauseToken, cancelToken).ConfigureAwait(false);
-        await _sourceStream.DisposeAsync();
+        await ReadStream(responseStream, pauseToken, cancelToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -204,32 +194,29 @@ internal class ChunkDownloader : IDisposable
     internal async Task ReadStream(Stream stream, PauseToken pauseToken, CancellationToken cancelToken)
     {
         int readSize = 1;
-        CancellationToken? innerToken = null;
-
+        ThrottledStream source = stream as ThrottledStream ?? new ThrottledStream(stream, ThrottledStream.Infinite);
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancelToken);
+        // Close streams that ignore cancellation. A retry gets a fresh stream and deadline.
+        await using CancellationTokenRegistration registration = deadline.Token.Register(stream.Close);
         try
         {
-            // close stream on cancellation because, it doesn't work on .NetFramework
-            await using CancellationTokenRegistration _ = cancelToken.Register(stream.Close);
             while (readSize > 0 && Chunk.CanWrite)
             {
                 cancelToken.ThrowIfCancellationRequested();
-                await pauseToken.WaitWhilePausedAsync().ConfigureAwait(false);
+                await pauseToken.WaitWhilePausedAsync().WaitAsync(cancelToken).ConfigureAwait(false);
                 // Live streaming: wait while the handler has too many blocks it did not take yet.
                 if (_streamRoom is not null)
                     await _streamRoom.WaitWhilePausedAsync().WaitAsync(cancelToken).ConfigureAwait(false);
-                byte[] buffer = ArrayPool<byte>.Shared.Rent(_configuration.BufferBlockSize);
+                (int size, double limit) = _configuration.GetReadSettings();
+                int blockSize = (int)Math.Min(size, Chunk.EmptyLength);
+                byte[] buffer = ArrayPool<byte>.Shared.Rent(blockSize);
                 try
                 {
-                    using CancellationTokenSource innerCts = CancellationTokenSource.CreateLinkedTokenSource(cancelToken);
-                    innerToken = innerCts.Token;
-                    innerCts.CancelAfter(Chunk.Timeout);
-                    await using (innerToken.Value.Register(stream.Close))
-                    {
-                        readSize = await stream.ReadAsync(buffer, innerToken.Value).ConfigureAwait(false);
-                        _logger?.LogDebug("Read {ReadSize}bytes of the chunk {ChunkId} stream", readSize, Chunk.Id);
-                    }
+                    deadline.CancelAfter(Chunk.Timeout);
+                    readSize = await source.ReadAsync(buffer.AsMemory(0, blockSize), cancelToken, deadline,
+                        stream == source ? source.BandwidthLimit : limit).ConfigureAwait(false);
+                    LogRead(_logger, readSize, Chunk.Id);
 
-                    readSize = (int)Math.Min(Chunk.EmptyLength, readSize);
                     if (readSize > 0)
                     {
                         // Capture live streaming data before transferring buffer ownership to Packet
@@ -244,9 +231,8 @@ internal class ChunkDownloader : IDisposable
                         await _storage.WriteAsync(Chunk.Start + Chunk.Position - _plan.RangeLow, block, readSize, liveData: liveStreamData)
                             .ConfigureAwait(false);
 
-                        _logger?.LogDebug("Write {ReadSize}bytes in the chunk {ChunkId}", readSize, Chunk.Id);
                         Chunk.AdvancePosition(readSize);
-                        _logger?.LogDebug("The chunk {ChunkId} current position is: {ChunkPosition} of {ChunkLength}", Chunk.Id, Chunk.Position, Chunk.Length);
+                        LogWrite(_logger, readSize, Chunk.Id, Chunk.Position, Chunk.Length);
 
                         _chunkProgressed?.Invoke(Chunk);
 
@@ -268,23 +254,47 @@ internal class ChunkDownloader : IDisposable
         }
         catch (ObjectDisposedException exp) // When closing stream manually, ObjectDisposedException will be thrown
         {
-            _logger?.LogError(exp,
+            _logger.LogError(exp,
                 "ReadAsync of the chunk {ChunkId} stream was canceled or closed forcibly from server", Chunk.Id);
             cancelToken.ThrowIfCancellationRequested();
-            if (innerToken?.IsCancellationRequested == true)
+            if (deadline.IsCancellationRequested)
             {
-                _logger?.LogError(exp, "ReadAsync of the chunk {ChunkId} stream has been timed out", Chunk.Id);
+                _logger.LogError(exp, "ReadAsync of the chunk {ChunkId} stream has been timed out", Chunk.Id);
                 throw new TaskCanceledException($"ReadAsync of the chunk {Chunk.Id} stream has been timed out", exp);
             }
 
             throw; // throw origin stack trace of exception 
         }
 
-        _logger?.LogDebug("ReadStream of the chunk {ChunkId} completed successfully", Chunk.Id);
+        LogCompleted(_logger, Chunk.Id);
     }
 
     private void OnDownloadProgressChanged(DownloadProgressChangedEventArgs e)
     {
         DownloadProgressChanged?.Invoke(this, e);
     }
+
+    [LoggerMessage(0, LogLevel.Debug, "Changed configuration {PropertyName} property")]
+    private static partial void LogConfiguration(ILogger logger, string propertyName);
+
+    [LoggerMessage(0, LogLevel.Debug, "Starting download the chunk {ChunkId}.")]
+    private static partial void LogStarting(ILogger logger, string chunkId);
+
+    [LoggerMessage(0, LogLevel.Debug, "Backing off {DelayMs}ms before retry #{Attempt} of chunk {ChunkId}")]
+    private static partial void LogRetry(ILogger logger, double delayMs, int attempt, string chunkId);
+
+    [LoggerMessage(0, LogLevel.Debug, "DownloadChunk of the chunk {ChunkId}")]
+    private static partial void LogChunk(ILogger logger, string chunkId);
+
+    [LoggerMessage(0, LogLevel.Debug, "Downloading the chunk {ChunkId} with response status code: {ResponseMsgStatusCode}")]
+    private static partial void LogResponse(ILogger logger, string chunkId, HttpStatusCode responseMsgStatusCode);
+
+    [LoggerMessage(0, LogLevel.Debug, "Read {ReadSize} bytes of the chunk {ChunkId} stream")]
+    private static partial void LogRead(ILogger logger, int readSize, string chunkId);
+
+    [LoggerMessage(0, LogLevel.Debug, "Wrote {ReadSize} bytes in chunk {ChunkId}, position {ChunkPosition} of {ChunkLength}")]
+    private static partial void LogWrite(ILogger logger, int readSize, string chunkId, long chunkPosition, long chunkLength);
+
+    [LoggerMessage(0, LogLevel.Debug, "ReadStream of the chunk {ChunkId} completed successfully")]
+    private static partial void LogCompleted(ILogger logger, string chunkId);
 }
