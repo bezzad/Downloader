@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           sed -i 's/"stopOnFail": true/"stopOnFail": false/' src/Downloader.Test/xunit.runner.json
-          dotnet test src/Downloader.Test -c Release -f net10.0 -v q --nologo --filter "FullyQualifiedName~ReadLoop|FullyQualifiedName~ThrottledStreamTest|FullyQualifiedName~ChunkDownloaderOn|FullyQualifiedName~ConcurrentPacketBufferTest|FullyQualifiedName~ConcurrentStreamFlushTest|FullyQualifiedName~ChunkBufferOwnershipTest|FullyQualifiedName~Issue247Test" --logger "console;verbosity=detailed"
+          dotnet test src/Downloader.Test -c Release -f net10.0 -v q --nologo --filter "FullyQualifiedName~ReadLoop|FullyQualifiedName~Throttle|FullyQualifiedName~ChunkDownloaderOn|FullyQualifiedName~ConcurrentPacketBufferTest|FullyQualifiedName~ConcurrentStreamFlushTest|FullyQualifiedName~ChunkBufferOwnershipTest|FullyQualifiedName~Issue247Test" --logger "console;verbosity=detailed"
   compare:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]')
     runs-on: ubuntu-latest

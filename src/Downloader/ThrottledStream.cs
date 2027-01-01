@@ -13,16 +13,19 @@ internal class ThrottledStream : Stream
     public const long Infinite = long.MaxValue;
     private readonly Stream _baseStream;
     private long _bandwidthLimit;
-    private double _nextDueMs = Environment.TickCount64;
+    private readonly TimeProvider _clock;
+    private readonly long _start;
+    private double _nextDueMs;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="T:ThrottledStream" /> class.
     /// </summary>
     /// <param name="baseStream">The base stream.</param>
     /// <param name="bandwidthLimit">The maximum bytes per second that can be transferred through the base stream.</param>
+    /// <param name="clock">The clock that paces the stream. The system clock by default.</param>
     /// <exception cref="ArgumentNullException">Thrown when baseStream /> is a null reference.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <see cref="BandwidthLimit" /> is a negative value.</exception>
-    public ThrottledStream(Stream baseStream, long bandwidthLimit)
+    public ThrottledStream(Stream baseStream, long bandwidthLimit, TimeProvider clock = null)
     {
         if (bandwidthLimit < 0)
         {
@@ -32,6 +35,8 @@ internal class ThrottledStream : Stream
 
         _baseStream = baseStream ?? throw new ArgumentNullException(nameof(baseStream));
         BandwidthLimit = bandwidthLimit;
+        _clock = clock ?? TimeProvider.System;
+        _start = _clock.GetTimestamp();
     }
 
     /// <summary>
@@ -139,10 +144,12 @@ internal class ThrottledStream : Stream
         // Keep up to three coarse Windows ticks of oversleep. Clamp before adding this block
         // so a long pause cannot pay for an entire large read on a slow connection.
         const int maxCreditMs = 50;
-        long now = Environment.TickCount64;
+        double now = _clock.GetElapsedTime(_start).TotalMilliseconds;
         _nextDueMs = Math.Max(now - maxCreditMs, _nextDueMs) + transmissionVolume * 1000d / limit;
         int delay = (int)(_nextDueMs - now);
-        return delay > 0 ? Task.Delay(delay, cancellationToken) : Task.CompletedTask;
+        return delay > 0
+            ? Task.Delay(TimeSpan.FromMilliseconds(delay), _clock, cancellationToken)
+            : Task.CompletedTask;
     }
 
     /// <inheritdoc />

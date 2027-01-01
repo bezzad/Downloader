@@ -12,7 +12,8 @@ internal static class Pacing
         Type type = typeof(Downloader.DownloadService).Assembly.GetType("Downloader.ThrottledStream", true);
         byte[] buffer = new byte[blockKiB * 1024];
         await using MemoryStream source = new(new byte[3 * Limit]);
-        await using Stream stream = (Stream)Activator.CreateInstance(type, source, (long)Limit);
+        await using Stream stream = (Stream)type.GetConstructors()[0].Invoke(
+            type.GetConstructors()[0].GetParameters().Length == 2 ? [source, (long)Limit] : [source, (long)Limit, null]);
         List<(double At, long Bytes)> steps = [(0, 0)];
         double lost = 0, longest = 0, last = 0;
         Stopwatch watch = Stopwatch.StartNew();
