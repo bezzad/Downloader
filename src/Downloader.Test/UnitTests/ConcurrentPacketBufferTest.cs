@@ -40,7 +40,7 @@ public class ConcurrentPacketBufferTest(ITestOutputHelper output) : BaseTestClas
         Assert.Equal(long.MaxValue, buffer.BufferSize);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task AddingStopsWhenTheLimitIsPassedAndResumesWhenEmpty()
     {
         // arrange
@@ -60,10 +60,10 @@ public class ConcurrentPacketBufferTest(ITestOutputHelper output) : BaseTestClas
         Task<bool> blockedAdd = buffer.TryAddAsync(NewPacket(12, 6));
         await Task.Delay(50);
         bool addWasBlocked = !blockedAdd.IsCompleted;
-        while (!buffer.IsEmpty || !blockedAdd.IsCompleted)
-        {
+        // Take exactly three: the last packet can be taken before its add reports completion,
+        // and a loop that looks at the add would then wait for a fourth packet.
+        for (int i = 0; i < 3; i++)
             await buffer.WaitTryTakeAsync(CancellationToken.None, Take);
-        }
         bool added = await blockedAdd;
 
         // assert
