@@ -18,19 +18,21 @@ public class ReadLoopPacingTest(ITestOutputHelper output)
         using MemoryStream source = new(new byte[limit * 2]);
         await using ThrottledStream stream = new(source, limit);
         Stopwatch elapsed = Stopwatch.StartNew();
-        double last = 0, lost = 0, longest = 0;
+        double stepStart = 0, now = 0, notRepaid = 0, longest = 0;
         // Bound runtime even on a coarse Windows timer with a broken limiter.
-        while (source.Position < source.Length && elapsed.ElapsedMilliseconds < 2500)
+        while (now < 2000)
         {
+            // The limiter repays a late wake-up, but at most one second of it.
+            notRepaid += Math.Max(0, now - stepStart - 1000);
+            stepStart = now;
             if (await stream.ReadAsync(buffer.AsMemory()) == 0) break;
-            double now = elapsed.Elapsed.TotalMilliseconds;
-            longest = Math.Max(longest, now - last);
-            lost += Math.Max(0, now - last - 50);
-            last = now;
+            now = elapsed.Elapsed.TotalMilliseconds;
+            longest = Math.Max(longest, now - stepStart);
         }
 
-        double fraction = source.Position / (elapsed.Elapsed.TotalSeconds * limit);
-        output.WriteLine($"Cap {limitMiB} MiB/s, block {blockKiB} KiB, achieved {fraction:P2}, longest step {longest:F0} ms, {lost:F0} ms beyond the credit");
+        // A build server can stop for a second. When that is the last step, no time is left to repay it.
+        double fraction = source.Position / ((stepStart - notRepaid) / 1000 * limit);
+        output.WriteLine($"Cap {limitMiB} MiB/s, block {blockKiB} KiB, achieved {fraction:P2}, longest step {longest:F0} ms");
         Assert.InRange(fraction, 0.90, 1.05);
     }
 

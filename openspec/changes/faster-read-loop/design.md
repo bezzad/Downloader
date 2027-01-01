@@ -167,6 +167,13 @@ clock. Late wake-ups of 100 and 400 ms gave 51% and 13% of the limit
 [before](https://github.com/bezzad/Downloader/actions/runs/53116823449) and at least 99%
 [after](https://github.com/bezzad/Downloader/actions/runs/53117175095).
 
+`SustainsLimitAcrossTimerTicks` uses the real clock. It still failed twice on AppVeyor at 63% and 69%,
+because the server stopped for 0.97 and 0.87 s in the last step and left no time to repay. The test now
+measures up to the start of its last step, and the allowed range is unchanged. We
+[stopped the process](https://github.com/bezzad/Downloader/actions/runs/53199937269) for 0.9 s at random
+moments. Of 180 cases each, the old test failed 48 and the new one 0. With the first version of the
+limiter the new test still failed 79.
+
 The `pacing` probe reads from memory at 10 MiB/s for two seconds, 15 pairs per case. The cells give
 the median share of the limit with 1 KiB / 32 KiB reads. The first version is from run C.
 

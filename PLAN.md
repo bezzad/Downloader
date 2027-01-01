@@ -25,6 +25,8 @@ code change it describes.
 
 ## Done (this session)
 
+- [x] **Speed limit test failed when AppVeyor stopped for a second** (PR #263). The test ended inside the stop, so the limiter had no time left to repay it. It now leaves out an unfinished last step. With deliberate 0.9 s stops it failed 0 of 180 times (old test: 48) and still failed 79 of 180 with the first limiter. See [the experiment](https://github.com/bezzad/Downloader/actions/runs/53199937269).
+
 - [x] **Write queue test hung on AppVeyor** (PR #263). The test could wait for a fourth packet that never comes. On Windows its old loop hung 8 times in 26 million runs, with the original library too, and always with an empty queue. Taking exactly three packets hung 0 times in 28 million. See [the experiment](https://github.com/bezzad/Downloader/actions/runs/53196483939).
 
 - [x] **PR #263: speed limit on a busy computer, and final measurements** (`c46bb4c`). Late wake-ups are repaid, so the limit holds under load. The eight-chunk slowdown was noise (30 pairs per case). 32 KiB stays the default. See [measurements](openspec/changes/faster-read-loop/design.md).
